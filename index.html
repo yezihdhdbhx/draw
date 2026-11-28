@@ -97,6 +97,9 @@ body{display:flex;flex-direction:column;height:100dvh;max-width:560px;margin:0 a
 .ck-stat .num{font-size:22px;font-weight:700;color:#1a1a1a;line-height:1.1}
 .ck-stat .num small{font-size:12px;font-weight:500;color:#999;margin-left:2px}
 .ck-stat .lbl{font-size:11px;color:#888;margin-top:4px}
+.ck-stats.stats3{grid-template-columns:repeat(3,1fr);gap:6px}
+.ck-stats.stats3 .ck-stat{padding:8px 4px}
+.ck-stats.stats3 .num{font-size:17px}
 .cal-month-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;gap:8px}
 .cal-nav-btn{width:36px;height:36px;border:1px solid #ddd;background:#fff;color:#1a1a1a;border-radius:10px;font-size:18px;cursor:pointer;font-family:inherit;line-height:1;display:flex;align-items:center;justify-content:center;flex-shrink:0;padding:0}
 .cal-nav-btn:disabled{opacity:.3;cursor:default}.cal-nav-btn:active:not(:disabled){opacity:.7}
@@ -214,9 +217,10 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 .plan-item.archived{opacity:.72}
 .plan-title{font-weight:600;font-size:14px;margin-bottom:6px;line-height:1.5}
 .sort-btns{display:flex;gap:6px;flex-shrink:0}
-.sort-btns button{width:30px;height:30px;border:1px solid #e2e2e8;background:#fff;border-radius:8px;font-size:15px;cursor:pointer;line-height:1;color:#333;padding:0;font-family:inherit}
+.sort-btns button{width:30px;height:28px;border:1px solid #e2e2e8;background:#fff;border-radius:7px;font-size:12px;font-weight:700;cursor:pointer;line-height:1;color:#333;padding:0;font-family:inherit;display:flex;align-items:center;justify-content:center}
 .sort-btns button:active:not(:disabled){background:#f0f0f3}
 .sort-btns button:disabled{opacity:.3;cursor:default}
+.ck-ops{display:flex;gap:8px;align-items:center;margin:10px 0}
 .ck-row{display:flex;align-items:center;gap:10px;padding:14px 2px;border-bottom:1px solid #f2f2f5;cursor:pointer}
 .ck-row-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
 .ck-row-name{font-weight:600;font-size:15px;color:#333}
@@ -1039,7 +1043,7 @@ function renderMoodView(){
 function openWork(id){state.workId=id;state.workImgIdx=0;renderWorkView()}
 
 function renderWorkView(){
-  var w=DB.works.find(function(x){return x.id===state.workId});
+  var w=DB.works.find(function(x){return Number(x.id)===Number(state.workId)});
   if(!w){state.workId=null;if(state.mood)renderMoodView();else renderCategoryView();return}
   titleEl.textContent='作品';backEl.style.display='block';actionEl.style.display='none';
   var h='<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px">'+starsHTML(w.rating||0,false,true,true)+'<button class="work-menu-btn" id="workMenu">⋯</button></div>';
@@ -1440,7 +1444,6 @@ function checkinCalendarHTML(id){
     if(set[dsCheck]){monthCount++;}
   }
   var totalCount=logs.length;
-  var statsHTML='<div class="ck-stats"><div class="ck-stat"><div class="num">'+monthCount+'<small>次</small></div><div class="lbl">本月打卡</div></div></div>';
   var monthNav='<div class="cal-month-nav"><button class="cal-nav-btn" data-ckprev="'+id+'" type="button">‹</button><span class="cal-month-label">'+y+'年'+(m+1)+'月'+(off===0?' · 本月':'')+'</span><button class="cal-nav-btn" data-cknext="'+id+'" type="button"'+(off===0?' disabled':'')+'>›</button></div>';
   var first=new Date(y,m,1),sp=(first.getDay()+6)%7,days=daysInMonth,cells='';
   ['一','二','三','四','五','六','日'].forEach(function(w){cells+='<div class="w">'+w+'</div>'});
@@ -1453,7 +1456,7 @@ function checkinCalendarHTML(id){
   }
   var noteCount=logs.filter(function(l){return l.note}).length;
   var tip='<div class="muted" style="margin-bottom:10px">共 '+totalCount+' 次打卡'+(noteCount?' · '+noteCount+' 条备注':'')+' · 点日期补卡 · 点已打卡日期写备注 · 双击取消</div>';
-  return statsHTML+monthNav+tip+'<div class="cal">'+cells+'</div>';
+  return monthNav+tip+'<div class="cal">'+cells+'</div>';
 }
 function openCheckinNoteModal(checkinId,date){
   var log=DB.checkinLogs.find(function(l){return Number(l.checkinId)===Number(checkinId)&&l.date===date});
@@ -1534,7 +1537,7 @@ function planCardHTML(p,archived,idx,total){
   var archTag=archived?'<span class="arch-tag">已归档</span>':'';
   var sortBtns='';
   if(!archived&&typeof idx==='number'){
-    sortBtns='<span class="sort-btns"><button type="button" data-plup="'+p.id+'"'+(idx===0?' disabled':'')+' aria-label="上移">↑</button><button type="button" data-pldown="'+p.id+'"'+(idx===total-1?' disabled':'')+' aria-label="下移">↓</button></span>';
+    sortBtns='<span class="sort-btns"><button type="button" data-plup="'+p.id+'"'+(idx===0?' disabled':'')+' aria-label="上移">▲</button><button type="button" data-pldown="'+p.id+'"'+(idx===total-1?' disabled':'')+' aria-label="下移">▼</button></span>';
   }
   var h='<div data-plan="'+p.id+'" class="plan-item'+(archived?' archived':'')+'">';
   h+='<div class="plan-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>'+esc(p.name)+typeTag+archTag+'</span>'+sortBtns+'</div>';
@@ -1667,7 +1670,7 @@ function openWorkFromRecord(id){
   if(!w){toast('作品已删除');return}
   state.tab='checkins';state.category=null;state.workId=id;state.workImgIdx=0;state.planId=null;state.mood=null;
   state._editWorkId=null;state._editStages=null;pendingStarReturn=null;pendingRecordReturn=true;
-  renderTabs();renderWorkView();
+  try{renderTabs();renderWorkView()}catch(e){console.error(e);toast('打开作品失败：'+(e&&e.message||e))}
 }
 function renderStarHistoryHTML(){
   var list=(DB.starHistory||[]).slice().sort(function(a,b){return b.at-a.at});
@@ -1736,32 +1739,31 @@ function renderCheckins(){
   }else{
     var td=today();
     var selId=state.ckSelectedId;
-    if(selId==null||!DB.checkins.some(function(c){return Number(c.id)===Number(selId)})){
-      selId=DB.checkins.length?DB.checkins[0].id:null;
-      state.ckSelectedId=selId;
-    }
+    if(selId!=null&&!DB.checkins.some(function(c){return Number(c.id)===Number(selId)}))selId=null;
+    state.ckSelectedId=selId;
     if(!DB.checkins.length){
       h+='<div class="card"><div class="empty">还没有打卡项，点右上角 ＋ 新建</div></div>';
     }else{
       h+='<div class="card">';
       DB.checkins.forEach(function(c,ckIdx){
-        var doneToday=DB.checkinLogs.some(function(l){return Number(l.checkinId)===Number(c.id)&&l.date===td});
-        var on=(Number(c.id)===Number(selId));
-        var upBtn='<button type="button" data-ckup="'+c.id+'"'+(ckIdx===0?' disabled':'')+' aria-label="上移">↑</button>';
-        var downBtn='<button type="button" data-ckdown="'+c.id+'"'+(ckIdx===DB.checkins.length-1?' disabled':'')+' aria-label="下移">↓</button>';
+        var allLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===Number(c.id)});
+        var logs=allLogs.map(function(l){return l.date}).sort();
+        var dt=logs.indexOf(td)>=0;
+        var on=Number(c.id)===Number(selId);
+        var upBtn='<button type="button" data-ckup="'+c.id+'"'+(ckIdx===0?' disabled':'')+' aria-label="上移">▲</button>';
+        var downBtn='<button type="button" data-ckdown="'+c.id+'"'+(ckIdx===DB.checkins.length-1?' disabled':'')+' aria-label="下移">▼</button>';
         h+='<div class="ck-row'+(on?' on':'')+'">';
-        h+='<div class="ck-row-main" data-cksel="'+c.id+'"><span class="ck-row-name">'+esc(c.name)+'</span>'+(doneToday?'<span class="ck-done">✓ 今日已打卡</span>':'')+'</div>';
-        h+='<span class="sort-btns">'+upBtn+downBtn+'</span>';
+        h+='<div class="ck-row-main" data-cksel="'+c.id+'"><span class="ck-row-name">'+esc(c.name)+'</span>'+(dt?'<span class="ck-done">✓ 今日已打卡</span>':'')+'</div>';
+        h+='<button class="btn sm" data-do="'+c.id+'">'+(dt?'已打卡':'打卡')+'</button>';
         h+='</div>';
         if(on){
-          var allLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===Number(c.id)});
-          var logs=allLogs.map(function(l){return l.date}).sort();
-          var dt=logs.indexOf(td)>=0;
           var streak=streakCount(logs);
+          var monthPrefix=td.slice(0,7);
+          var monthCount=logs.filter(function(ds){return ds.slice(0,7)===monthPrefix}).length;
           h+='<div class="ck-detail">';
-          h+='<div class="ck-detail-head"><span class="muted">当月情况</span><span style="display:flex;gap:8px;align-items:center"><button class="btn sm o" data-ckedit="'+c.id+'">修改</button><button class="btn sm o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></span></div>';
-          h+='<div class="ck-stats"><div class="ck-stat"><div class="num" style="font-size:16px">'+esc(lastCheckinText(logs))+'</div><div class="lbl">上次打卡</div></div><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div></div>';
           h+='<button class="btn" data-do="'+c.id+'">'+(dt?'已打卡 · 写备注':'打卡')+'</button>';
+          h+='<div class="ck-stats stats3"><div class="ck-stat"><div class="num" style="font-size:16px">'+esc(lastCheckinText(logs))+'</div><div class="lbl">上次打卡</div></div><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div><div class="ck-stat"><div class="num">'+monthCount+'<small>次</small></div><div class="lbl">本月打卡</div></div></div>';
+          h+='<div class="ck-ops"><span class="sort-btns">'+upBtn+downBtn+'</span><button class="btn sm o" data-ckedit="'+c.id+'">修改</button><button class="btn sm o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></div>';
           h+=checkinCalendarHTML(c.id);
           h+='</div>';
         }
@@ -1774,7 +1776,11 @@ function renderCheckins(){
     b.onclick=function(){state.ckSub=b.dataset.cksub;renderCheckins()};
   });
   view.querySelectorAll('[data-cksel]').forEach(function(b){
-    b.onclick=function(){state.ckSelectedId=Number(b.dataset.cksel);renderCheckins()};
+    b.onclick=function(){
+      var id=Number(b.dataset.cksel);
+      state.ckSelectedId=(Number(state.ckSelectedId)===id)?null:id;
+      renderCheckins();
+    };
   });
   view.querySelectorAll('[data-do]').forEach(function(b){var id=Number(b.dataset.do);bindTapAndDoubleTap(b,function(){doCheckin(id)},function(){cancelCheckin(id)})});
   view.querySelectorAll('[data-ckprev]').forEach(function(b){b.onclick=function(e){e.stopPropagation();var id=Number(b.dataset.ckprev);state.checkinCalMonth[id]=(state.checkinCalMonth[id]||0)+1;renderCheckins()}});
@@ -2139,7 +2145,7 @@ function renderStats(){
       var min=0,wd=new Date(wk.mon);
       while(wd<=wk.sun){
         var ds=fmtDate(wd);
-        if(ds.slice(0,7)===monthPrefix)min+=dayMap[ds]||0;
+        min+=dayMap[ds]||0;
         wd.setDate(wd.getDate()+1);
       }
       var md=function(dt){return (dt.getMonth()+1)+'/'+dt.getDate()};
