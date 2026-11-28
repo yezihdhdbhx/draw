@@ -102,8 +102,10 @@ body{display:flex;flex-direction:column;height:100dvh;max-width:560px;margin:0 a
 .cal-nav-btn:disabled{opacity:.3;cursor:default}.cal-nav-btn:active:not(:disabled){opacity:.7}
 .cal-month-label{flex:1;text-align:center;font-size:14px;font-weight:600;color:#333}
 .seg{display:flex;background:#f0f0f3;border-radius:10px;padding:4px;margin-bottom:12px;overflow-x:auto}
-.seg button{flex:1;border:none;background:transparent;padding:8px 12px;font-size:13px;font-weight:500;color:#666;border-radius:8px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.seg button{flex:1;border:none;background:transparent;padding:8px 12px;font-size:13px;font-weight:500;color:#666;border-radius:8px;cursor:pointer;font-family:inherit;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .seg button.on{background:#fff;color:#1a1a1a;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.seg3 button{flex:none;width:auto}
 .bar{height:8px;border-radius:6px;background:#f0f0f3;overflow:hidden;margin-top:4px}
 .bar>i{display:block;height:100%;background:#1a1a1a;border-radius:6px}
 .chk-block{margin-bottom:10px}
@@ -210,6 +212,10 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 .plan-item:last-child{border-bottom:none}
 .plan-item.archived{opacity:.72}
 .plan-title{font-weight:600;font-size:14px;margin-bottom:6px;line-height:1.5}
+.sort-btns{display:flex;gap:6px;flex-shrink:0}
+.sort-btns button{width:30px;height:30px;border:1px solid #e2e2e8;background:#fff;border-radius:8px;font-size:15px;cursor:pointer;line-height:1;color:#333;padding:0;font-family:inherit}
+.sort-btns button:active:not(:disabled){background:#f0f0f3}
+.sort-btns button:disabled{opacity:.3;cursor:default}
 .plan-progress-txt{font-size:12px;color:#666;margin-top:2px}
 .plan-meta{margin-top:9px;background:#f7f8fa;border-radius:8px;padding:8px 10px}
 .pm-row{display:flex;justify-content:space-between;font-size:12px;line-height:1.95;gap:10px}
@@ -259,14 +265,14 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 </div>
 <div id="top">
   <button class="side" id="back">‹</button>
-  <span id="title">画集</span>
+  <span id="title">统计</span>
   <button class="side" id="action">＋</button>
 </div>
 <div id="view"></div>
 <div id="tabs">
-<button class="tab on" data-t="collections">画集</button>
-<button class="tab" data-t="stats">统计</button>
-<button class="tab" data-t="checkins">打卡</button>
+<button class="tab on" data-t="stats">统计</button>
+<button class="tab" data-t="collections">画集</button>
+<button class="tab" data-t="checkins">主线</button>
 <button class="tab" data-t="settings">设置</button>
 </div>
 <div id="modalRoot"></div>
@@ -281,14 +287,15 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 var IMG_MAX_SIDE=1600,IMG_QUALITY=0.82;
 var MOOD_TAGS=['灵感爆棚','手感全开','稳扎慢练','卡住反复','惊喜超标','随便摸鱼','换法试笔','小小进步','爆肝冲刺','疲惫挂机','细节打磨','产能见底','画废崩溃','自我怀疑','摆烂自救','情绪重启'];
 var PLAN_HEAT_COLOR='#3d4468';
-var DB={categories:[],works:[],checkins:[],checkinLogs:[],plans:[]};
-var state={tab:'collections',category:null,workId:null,workImgIdx:0,planId:null,nodeIdx:0,statRange:'week',statOffset:0,calMonth:new Date(),openCheckin:null,ckFoldOpen:false,planFoldOpen:false,archFoldOpen:false,searchFoldOpen:false,q:'',stars:[],_editWorkId:null,_editStages:null,checkinCalMonth:{},mood:null,
+var DB={categories:[],works:[],checkins:[],checkinLogs:[],plans:[],starHistory:[]};
+var state={tab:'stats',category:null,workId:null,workImgIdx:0,planId:null,nodeIdx:0,statRange:'week',statOffset:0,calMonth:new Date(),ckSub:'checkin',ckSelectedId:null,archFoldOpen:false,searchFoldOpen:false,q:'',stars:[],_editWorkId:null,_editStages:null,checkinCalMonth:{},mood:null,
   catRange:{type:'day',off:0},starRange:{type:'all',off:0},planHeatMonth:{}};
 var view=document.getElementById('view'),titleEl=document.getElementById('title'),backEl=document.getElementById('back'),actionEl=document.getElementById('action');
 var todayBgImg=null,todayShowTimer=null,viewerImgs=[],viewerIdx=0,viewerSyncWork=false,idb=null,memStore={};
 var starDistImgs={};
 var starDistWorks={};
 var pendingStarReturn=null;
+var pendingRecordReturn=false;
 
 function uid(){return Date.now()+Math.floor(Math.random()*100000)}
 function pad(n){return String(n).padStart(2,'0')}
@@ -635,8 +642,8 @@ function finishCompress(savedBytes){
 function idbAvailable(){try{return window.indexedDB&&window.location.protocol!=='file:';}catch(e){return false}}
 function openIDB(){return new Promise(function(res,rej){
   if(!idbAvailable()){rej(new Error('当前环境不支持 IndexedDB'));return;}
-  var req;try{req=indexedDB.open('draw_idb',2);}catch(e){rej(e);return;}
-  req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','plans','settings'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
+  var req;try{req=indexedDB.open('draw_idb',3);}catch(e){rej(e);return;}
+  req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','plans','settings','starHistory'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
   req.onsuccess=function(e){idb=e.target.result;idb.onerror=function(){};idb.onversionchange=function(){try{idb.close()}catch(e){}};res()};
   req.onerror=function(e){rej(e.target.error||new Error('IDB 打开失败'))};
   req.onblocked=function(){rej(new Error('IDB 被其他页面占用'))};
@@ -898,12 +905,12 @@ function bindMoodTags(){
 
 function go(tab){
   try{
-    state.tab=tab;state.category=null;state.workId=null;state.workImgIdx=0;state.planId=null;state.nodeIdx=0;state.openCheckin=null;state.mood=null;
+    state.tab=tab;state.category=null;state.workId=null;state.workImgIdx=0;state.planId=null;state.nodeIdx=0;state.mood=null;
     state._editWorkId=null;state._editStages=null;state.searchFoldOpen=false;pendingStarReturn=null;
     renderTabs();backEl.style.display='none';
     if(tab==='collections'){actionEl.style.display='block';actionEl.onclick=addCategoryModal;renderCollections()}
     else if(tab==='stats'){actionEl.style.display='none';renderStats()}
-    else if(tab==='checkins'){actionEl.style.display='block';actionEl.onclick=addCheckinOrPlan;renderCheckins()}
+    else if(tab==='checkins'){state.ckSub=state.ckSub||'checkin';actionEl.style.display='block';actionEl.onclick=state.ckSub==='plan'?addPlanModal:addCheckinModal;renderCheckins()}
     else{actionEl.style.display='none';renderSettings()}
   }catch(e){toast('页面渲染出错：'+(e.message||''));console.error(e)}
 }
@@ -911,7 +918,14 @@ document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){go(t.
 backEl.onclick=function(){
   var mr=document.getElementById('modalRoot');
   if(mr&&mr.innerHTML){closeModal();state._editWorkId=null;state._editStages=null;return}
-  if(state.tab==='planDetail'){state.planId=null;state.nodeIdx=0;go('checkins')}
+  if(state.tab==='planDetail'){
+    state.planId=null;state.nodeIdx=0;
+    state.tab='checkins';state.ckSub='plan';
+    renderTabs();backEl.style.display='none';
+    actionEl.style.display='block';
+    actionEl.onclick=addPlanModal;
+    renderCheckins();
+  }
   else if(state.workId){
     state.workId=null;state.workImgIdx=0;state._editWorkId=null;state._editStages=null;
     if(pendingStarReturn){
@@ -923,8 +937,14 @@ backEl.onclick=function(){
       },0);
       return;
     }
+    if(pendingRecordReturn){
+      pendingRecordReturn=false;
+      renderCheckins();
+      return;
+    }
     if(state.mood)renderMoodView();
     else if(state.tab==='stats')renderStats();
+    else if(state.tab==='checkins')renderCheckins();
     else renderCategoryView();
   }
   else if(state.mood){state.mood=null;go('collections')}
@@ -1052,7 +1072,12 @@ function renderWorkView(){
   var big=document.getElementById('workBigImg');
   if(big)big.onclick=function(){openImageViewer(imgList.map(function(x){return x.img}),state.workImgIdx,true)};
   var se=view.querySelector('.stars');
-  bindStarInput(se,function(v){w.rating=v;idbPut('works',w).then(function(){renderWorkView()})});
+  bindStarInput(se,function(v){
+    var from=Number(w.rating)||0;
+    w.rating=v;
+    recordStarChange(w,from,v);
+    idbPut('works',w).then(function(){renderWorkView()});
+  });
   document.getElementById('workMenu').onclick=function(){
     openModal('作品操作','<button class="btn" id="wedit" style="margin-bottom:10px">编辑作品</button><button class="btn o" id="wdel" style="color:#c33">删除作品</button>','<button class="btn o" data-close>取消</button>');
     document.getElementById('wedit').onclick=function(){closeModal();addWorkModal(w,w.category)};
@@ -1207,6 +1232,7 @@ function addWorkModal(work,category){
       else{closeModal();toast('已添加');renderCategoryView()}
     };
     if(editing){
+      var oldRating=Number(work.rating)||0;
       work.category=cat;work.note=note;work.rating=rating;work.moods=selectedMoods.slice();
       work.planIds=selectedPlanIds.slice();
       work.planId=selectedPlanIds[0]||null;
@@ -1218,6 +1244,7 @@ function addWorkModal(work,category){
         if(cum<=lastCum){toast('新累计时长须大于 '+fmtDur(lastCum));return}
         work.stages.push({images:allNewFiles.slice(),cumulative:cum,date:date,note:snote,savedAt:Date.now()});
       }
+      recordStarChange(work,oldRating,rating);
       idbPut('works',work).then(doSave);
     }else{
       if(!allNewFiles.length){toast('请选择图片');return}
@@ -1318,11 +1345,6 @@ function openEditStageModal(stages,idx,work){
   };
 }
 
-function addCheckinOrPlan(){
-  openModal('新建','<button class="btn" id="newCk" style="margin-bottom:10px">新建打卡项</button><button class="btn o" id="newPlan">新建计划</button>','<button class="btn o" data-close>取消</button>');
-  document.getElementById('newCk').onclick=function(){closeModal();addCheckinModal()};
-  document.getElementById('newPlan').onclick=function(){closeModal();addPlanModal()};
-}
 function addCheckinModal(){
   openModal('新建打卡项','<label class="fld">名称</label><input id="ck-name" placeholder="如：每日画画">','<button class="btn o" data-close>取消</button><button class="btn" id="ck-save">创建</button>');
   document.getElementById('ck-save').onclick=function(){
@@ -1456,11 +1478,6 @@ function removeCheckinOnDate(checkinId,date){
     toast('已取消 '+date);renderCheckins();
   });
 }
-function toggleCheckinMonth(id){
-  state.openCheckin=(Number(state.openCheckin)===Number(id))?null:id;
-  var el=document.getElementById('cm-'+id);
-  if(el){if(Number(state.openCheckin)===Number(id))el.classList.remove('hidden');else el.classList.add('hidden')}
-}
 function doCheckin(id){
   var t=today();
   if(DB.checkinLogs.find(function(l){return Number(l.checkinId)===Number(id)&&l.date===t})){openCheckinNoteModal(id,t);return}
@@ -1483,15 +1500,42 @@ function streakCount(logs){
   var n=0;while(set[fmtDate(cur)]){n++;cur.setDate(cur.getDate()-1)}
   return n;
 }
+function daysBetween(dateStr,fromStr){
+  if(!dateStr)return null;
+  var a=new Date(dateStr+'T00:00:00').getTime(),b=new Date(fromStr+'T00:00:00').getTime();
+  if(isNaN(a)||isNaN(b))return null;
+  return Math.round((b-a)/86400000);
+}
+function lastCheckinText(dates){
+  if(!dates||!dates.length)return '还未打卡';
+  var sorted=dates.slice().sort();
+  var last=sorted[sorted.length-1];
+  var diff=daysBetween(last,today());
+  if(diff==null)return last;
+  if(diff<=0)return '今天已打卡';
+  if(diff===1)return '昨天打卡';
+  return diff+' 天前打卡';
+}
+function recordStarChange(w,from,to){
+  from=Number(from)||0;to=Number(to)||0;
+  if(!w||from===to)return;
+  var rec={id:uid(),workId:w.id,from:from,to:to,at:Date.now()};
+  DB.starHistory.push(rec);
+  idbPut('starHistory',rec);
+}
 
-function planCardHTML(p,archived){
+function planCardHTML(p,archived,idx,total){
   var works=planWorks(p);
   var done=works.length;
   var isCount=isCountBased(p);
   var typeTag=isCount?'<span class="type-tag">按张数</span>':'<span class="type-tag">按时间</span>';
   var archTag=archived?'<span class="arch-tag">已归档</span>':'';
+  var sortBtns='';
+  if(!archived&&typeof idx==='number'){
+    sortBtns='<span class="sort-btns"><button type="button" data-plup="'+p.id+'"'+(idx===0?' disabled':'')+' aria-label="上移">↑</button><button type="button" data-pldown="'+p.id+'"'+(idx===total-1?' disabled':'')+' aria-label="下移">↓</button></span>';
+  }
   var h='<div data-plan="'+p.id+'" class="plan-item'+(archived?' archived':'')+'">';
-  h+='<div class="plan-title">'+esc(p.name)+typeTag+archTag+'</div>';
+  h+='<div class="plan-title" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>'+esc(p.name)+typeTag+archTag+'</span>'+sortBtns+'</div>';
   if(isCount){
     var total=p.totalCount||0,pct=total?Math.min(100,done/total*100):0;
     h+='<div class="plan-progress-txt">'+done+' / '+total+' 张（每个作品计1张） · 每 '+getPerNodeCount(p)+' 张一节点</div>';
@@ -1597,40 +1641,118 @@ function showPlanDayImages(plan,ds){
   document.querySelectorAll('[data-pdayimg]').forEach(function(el){el.onclick=function(e){e.stopPropagation();openImageViewer(imgs,Number(el.dataset.pdayimg),false)}});
 }
 
-function renderCheckins(){
-  titleEl.textContent='打卡';backEl.style.display='none';actionEl.style.display='block';actionEl.onclick=addCheckinOrPlan;
-  var h='<div class="card"><h3 class="card-h"><span>打卡</span><button class="fold-btn'+(state.ckFoldOpen?'':' closed')+'" id="ckFold">▾</button></h3>';
-  h+='<div id="ckBody"'+(state.ckFoldOpen?'':' class="hidden"')+'>';
-  if(!DB.checkins.length)h+='<div class="muted" style="padding:6px 0">还没有打卡项</div>';
-  else{
-    DB.checkins.forEach(function(c){
-      var allLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===Number(c.id)});
-      var logs=allLogs.map(function(l){return l.date}).sort();
-      var last=logs[logs.length-1],info='还没有打卡';
-      if(last){var days=Math.round((new Date(today())-new Date(last))/86400000);info='距今天 '+days+' 天'}
-      var sc=streakCount(logs),doneToday=logs.indexOf(today())>=0,opened=Number(state.openCheckin)===Number(c.id);
-      var todayLog=allLogs.find(function(l){return l.date===today()}),notePrev='';
-      if(todayLog&&todayLog.note)notePrev=' · 📝'+todayLog.note.slice(0,12)+(todayLog.note.length>12?'…':'');
-      h+='<div class="chk-block"><div class="chk" data-chk="'+c.id+'" style="margin-top:8px"><div class="n"><div class="nm">'+esc(c.name)+'</div><div class="i">'+info+' · 当前连续 '+sc+' 天'+notePrev+'</div></div><button class="btn sm'+(doneToday?' punched':'')+'" data-do="'+c.id+'">'+(doneToday?'已打卡':'打卡')+'</button></div><div class="chk-month'+(opened?'':' hidden')+'" id="cm-'+c.id+'"><div class="chk-month-inner">'+checkinCalendarHTML(c.id)+'<div class="chk-month-actions"><button class="btn o" data-ckedit="'+c.id+'">修改</button><button class="btn o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></div></div></div></div>';
-    });
-  }
-  h+='</div></div>';
-  h+='<div class="card"><h3 class="card-h"><span>计划</span><button class="fold-btn'+(state.planFoldOpen?'':' closed')+'" id="planFold">▾</button></h3>';
-  h+='<div id="planBody"'+(state.planFoldOpen?'':' class="hidden"')+'>';
-  var activePlans=DB.plans.filter(function(p){return !p.archived});
-  if(!activePlans.length)h+='<div class="muted" style="padding:6px 0">还没有进行中的计划</div>';
-  else activePlans.forEach(function(p){h+=planCardHTML(p,false)});
-  h+='</div></div>';
-  var archivedPlans=DB.plans.filter(function(p){return p.archived});
-  if(archivedPlans.length){
-    h+='<div class="card"><h3 class="card-h"><span>已归档 '+archivedPlans.length+'</span><button class="fold-btn'+(state.archFoldOpen?'':' closed')+'" id="archFold">▾</button></h3>';
-    h+='<div id="archBody"'+(state.archFoldOpen?'':' class="hidden"')+'>';
-    archivedPlans.forEach(function(p){h+=planCardHTML(p,true)});
+function moveListItem(store,id,dir){
+  var arr=DB[store];
+  var i=-1;
+  for(var k=0;k<arr.length;k++){if(Number(arr[k].id)===Number(id)){i=k;break}}
+  if(i<0)return;
+  var j=i+dir;
+  if(j<0||j>=arr.length)return;
+  var t=arr[i];arr[i]=arr[j];arr[j]=t;
+  arr.forEach(function(x){idbPut(store,x)});
+  renderCheckins();
+}
+function starsText(r){
+  r=Number(r)||0;
+  var s=r.toFixed(1);
+  if(s.slice(-2)==='.0')s=s.slice(0,-2);
+  return s+'★';
+}
+function openWorkFromRecord(id){
+  var w=DB.works.find(function(x){return Number(x.id)===Number(id)});
+  if(!w){toast('作品已删除');return}
+  state.tab='checkins';state.category=null;state.workId=id;state.workImgIdx=0;state.planId=null;state.mood=null;
+  state._editWorkId=null;state._editStages=null;pendingStarReturn=null;pendingRecordReturn=true;
+  renderTabs();renderWorkView();
+}
+function renderStarHistoryHTML(){
+  var list=(DB.starHistory||[]).slice().sort(function(a,b){return b.at-a.at});
+  if(!list.length)return '<div class="card"><div class="empty">还没有星级变更记录<br>在作品详情页修改评分后会自动记录</div></div>';
+  var h='<div class="muted" style="margin-bottom:10px">共 '+list.length+' 次评分变更 · 点击记录可进入作品详情</div>';
+  list.forEach(function(rec){
+    var w=DB.works.find(function(x){return Number(x.id)===Number(rec.workId)});
+    var cover=w?workCover(w):null;
+    var title=w?esc(w.category||'未分类'):'<span style="color:#c33">作品已删除</span>';
+    var sub=w?(w.note||((w.moods&&w.moods.length)?w.moods.join('、'):'无备注')):'';
+    h+='<div data-rec="'+rec.id+'" data-recwork="'+rec.workId+'" style="display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f2f2f5;'+(w?'cursor:pointer;':'opacity:.6;')+'">';
+    h+='<div style="width:54px;aspect-ratio:3/4;border-radius:8px;overflow:hidden;background:#d8d8dd;flex-shrink:0">'+(cover?'<img src="'+cover+'" style="width:100%;height:100%;object-fit:cover" loading="lazy">':'')+'</div>';
+    h+='<div style="flex:1;min-width:0">';
+    h+='<div style="font-weight:600;font-size:14px">'+title+'</div>';
+    h+='<div style="display:flex;align-items:center;gap:8px;margin-top:5px;font-size:13px"><span>'+starsText(rec.from)+'</span><span class="muted">→</span><span>'+starsText(rec.to)+'</span></div>';
+    h+='<div class="muted" style="margin-top:4px;font-size:12px">'+esc(fmtTs(rec.at))+(sub?' · '+esc(sub):'')+'</div>';
     h+='</div></div>';
+  });
+  return '<div class="card">'+h+'</div>';
+}
+
+function renderCheckins(){
+  renderTabs();
+  titleEl.textContent='主线';backEl.style.display='none';
+  if(state.ckSub==='record'){actionEl.style.display='none'}
+  else{actionEl.style.display='block';actionEl.onclick=state.ckSub==='plan'?addPlanModal:addCheckinModal}
+  var h='<div class="seg seg3">';
+  h+='<button type="button" data-cksub="checkin"'+(state.ckSub==='checkin'?' class="on"':'')+'>打卡</button>';
+  h+='<button type="button" data-cksub="plan"'+(state.ckSub==='plan'?' class="on"':'')+'>计划</button>';
+  h+='<button type="button" data-cksub="record"'+(state.ckSub==='record'?' class="on"':'')+'>记录</button>';
+  h+='</div>';
+  if(state.ckSub==='record'){
+    h+=renderStarHistoryHTML();
+  }else if(state.ckSub==='plan'){
+    var activePlans=DB.plans.filter(function(p){return !p.archived});
+    h+='<div class="card">';
+    if(!activePlans.length)h+='<div class="empty">还没有进行中的计划，点右上角 ＋ 新建</div>';
+    else activePlans.forEach(function(p,idx){h+=planCardHTML(p,false,idx,activePlans.length)});
+    h+='</div>';
+    var archivedPlans=DB.plans.filter(function(p){return p.archived});
+    if(archivedPlans.length){
+      h+='<div class="card"><h3 class="card-h"><span>已归档 '+archivedPlans.length+'</span><button class="fold-btn'+(state.archFoldOpen?'':' closed')+'" id="archFold">▾</button></h3>';
+      h+='<div id="archBody"'+(state.archFoldOpen?'':' class="hidden"')+'>';
+      archivedPlans.forEach(function(p){h+=planCardHTML(p,true)});
+      h+='</div></div>';
+    }
+  }else{
+    var td=today();
+    var selId=state.ckSelectedId;
+    if(selId==null||!DB.checkins.some(function(c){return Number(c.id)===Number(selId)})){
+      selId=DB.checkins.length?DB.checkins[0].id:null;
+      state.ckSelectedId=selId;
+    }
+    if(!DB.checkins.length){
+      h+='<div class="card"><div class="empty">还没有打卡项，点右上角 ＋ 新建</div></div>';
+    }else{
+      h+='<div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px">';
+      DB.checkins.forEach(function(c){
+        var doneToday=DB.checkinLogs.some(function(l){return Number(l.checkinId)===Number(c.id)&&l.date===td});
+        var on=(Number(c.id)===Number(selId));
+        h+='<button type="button" class="chip'+(on?' on':'')+'" data-cksel="'+c.id+'" style="flex-shrink:0">'+esc(c.name)+(doneToday?' ✓':'')+'</button>';
+      });
+      h+='</div>';
+      var c=DB.checkins.find(function(x){return Number(x.id)===Number(selId)});
+      if(c){
+        var allLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===Number(c.id)});
+        var logs=allLogs.map(function(l){return l.date}).sort();
+        var doneToday=logs.indexOf(td)>=0;
+        var streak=streakCount(logs);
+        var ckIdx=DB.checkins.findIndex(function(x){return Number(x.id)===Number(c.id)});
+        var upBtn='<button type="button" data-ckup="'+c.id+'"'+(ckIdx===0?' disabled':'')+' aria-label="上移">↑</button>';
+        var downBtn='<button type="button" data-ckdown="'+c.id+'"'+(ckIdx===DB.checkins.length-1?' disabled':'')+' aria-label="下移">↓</button>';
+        h+='<div class="card">';
+        h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px"><div class="nm" style="font-weight:600">'+esc(c.name)+'</div><div style="display:flex;gap:8px;align-items:center"><span class="sort-btns">'+upBtn+downBtn+'</span><button class="btn sm o" data-ckedit="'+c.id+'">修改</button><button class="btn sm o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></div></div>';
+        h+='<div class="ck-stats"><div class="ck-stat"><div class="num" style="font-size:16px">'+esc(lastCheckinText(logs))+'</div><div class="lbl">上次打卡</div></div><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div></div>';
+        h+='<button class="btn" data-do="'+c.id+'">'+(doneToday?'已打卡 · 写备注':'打卡')+'</button>';
+        h+=checkinCalendarHTML(c.id);
+        h+='</div>';
+      }
+    }
   }
   view.innerHTML=h;
+  view.querySelectorAll('[data-cksub]').forEach(function(b){
+    b.onclick=function(){state.ckSub=b.dataset.cksub;renderCheckins()};
+  });
+  view.querySelectorAll('[data-cksel]').forEach(function(b){
+    b.onclick=function(){state.ckSelectedId=Number(b.dataset.cksel);renderCheckins()};
+  });
   view.querySelectorAll('[data-do]').forEach(function(b){var id=Number(b.dataset.do);bindTapAndDoubleTap(b,function(){doCheckin(id)},function(){cancelCheckin(id)})});
-  view.querySelectorAll('[data-chk]').forEach(function(el){el.onclick=function(){toggleCheckinMonth(Number(el.dataset.chk))}});
   view.querySelectorAll('[data-ckprev]').forEach(function(b){b.onclick=function(e){e.stopPropagation();var id=Number(b.dataset.ckprev);state.checkinCalMonth[id]=(state.checkinCalMonth[id]||0)+1;renderCheckins()}});
   view.querySelectorAll('[data-cknext]').forEach(function(b){b.onclick=function(e){e.stopPropagation();var id=Number(b.dataset.cknext);var o=state.checkinCalMonth[id]||0;if(o>0){state.checkinCalMonth[id]=o-1;renderCheckins()}}});
   view.querySelectorAll('[data-ckdate]').forEach(function(el){
@@ -1647,13 +1769,19 @@ function renderCheckins(){
     var logs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===id});
     var ps=logs.map(function(l){return idbDel('checkinLogs',l.id)});
     ps.push(idbDel('checkins',id));
-    Promise.all(ps).then(function(){DB.checkins=DB.checkins.filter(function(x){return Number(x.id)!==id});DB.checkinLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)!==id});toast('已删除');renderCheckins()});
+    Promise.all(ps).then(function(){
+      DB.checkins=DB.checkins.filter(function(x){return Number(x.id)!==id});
+      DB.checkinLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)!==id});
+      if(Number(state.ckSelectedId)===id)state.ckSelectedId=null;
+      toast('已删除');renderCheckins();
+    });
   }});
+  view.querySelectorAll('[data-ckup]').forEach(function(b){b.onclick=function(e){e.stopPropagation();moveListItem('checkins',b.dataset.ckup,-1)}});
+  view.querySelectorAll('[data-ckdown]').forEach(function(b){b.onclick=function(e){e.stopPropagation();moveListItem('checkins',b.dataset.ckdown,1)}});
+  view.querySelectorAll('[data-plup]').forEach(function(b){b.onclick=function(e){e.stopPropagation();moveListItem('plans',b.dataset.plup,-1)}});
+  view.querySelectorAll('[data-pldown]').forEach(function(b){b.onclick=function(e){e.stopPropagation();moveListItem('plans',b.dataset.pldown,1)}});
+  view.querySelectorAll('[data-rec]').forEach(function(el){el.onclick=function(){openWorkFromRecord(el.dataset.recwork)}});
   view.querySelectorAll('[data-plan]').forEach(function(el){el.onclick=function(){openPlanDetail(Number(el.dataset.plan))}});
-  var ckFold=document.getElementById('ckFold');
-  if(ckFold)ckFold.onclick=function(e){e.stopPropagation();state.ckFoldOpen=!state.ckFoldOpen;var b=document.getElementById('ckBody');if(b)b.classList.toggle('hidden',!state.ckFoldOpen);ckFold.classList.toggle('closed',!state.ckFoldOpen)};
-  var planFold=document.getElementById('planFold');
-  if(planFold)planFold.onclick=function(e){e.stopPropagation();state.planFoldOpen=!state.planFoldOpen;var b=document.getElementById('planBody');if(b)b.classList.toggle('hidden',!state.planFoldOpen);planFold.classList.toggle('closed',!state.planFoldOpen)};
   var archFold=document.getElementById('archFold');
   if(archFold)archFold.onclick=function(e){e.stopPropagation();state.archFoldOpen=!state.archFoldOpen;var b=document.getElementById('archBody');if(b)b.classList.toggle('hidden',!state.archFoldOpen);archFold.classList.toggle('closed',!state.archFoldOpen)};
 }
@@ -1797,7 +1925,7 @@ function pickCover(p,nodeId){
   });
 }
 
-/* ===== 分类汇总作品列表弹窗：缩略图 80×80，点击作品进入作品详情（不是查看进度图） ===== */
+/* ===== 分类汇总作品列表弹窗：缩略图 3:4 竖版，点击作品进入作品详情（不是查看进度图） ===== */
 function openCatWorksModal(catName, itemMap, rangeTxt){
   var items=Object.keys(itemMap).map(function(id){return itemMap[id]});
   items.sort(function(a,b){return (workCreatedAt(b.w)||0)-(workCreatedAt(a.w)||0)});
@@ -1808,7 +1936,7 @@ function openCatWorksModal(catName, itemMap, rangeTxt){
     items.forEach(function(it){
       var w=it.w,cover=workCover(w),ct=fmtWorkCreated(w);
       h+='<div data-catwork="'+w.id+'" style="display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f2f2f5;cursor:pointer;align-items:center">';
-      h+='<div style="width:80px;height:80px;border-radius:10px;overflow:hidden;background:#d8d8dd;flex-shrink:0">'+(cover?'<img src="'+cover+'" style="width:100%;height:100%;object-fit:cover;display:block" loading="lazy">':'')+'</div>';
+      h+='<div style="width:72px;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:#d8d8dd;flex-shrink:0">'+(cover?'<img src="'+cover+'" style="width:100%;height:100%;object-fit:cover;display:block" loading="lazy">':'')+'</div>';
       h+='<div style="flex:1;min-width:0">';
       h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'+starsHTML(w.rating||0,true,true)+'<span class="muted" style="flex-shrink:0">本时段 '+fmtDur(it.min)+'</span></div>';
       h+='<div class="muted" style="margin-top:4px;font-size:12px;line-height:1.5">总时长 '+fmtDur(workTotal(w))+(ct?' · 添加 '+esc(ct):'')+'</div>';
@@ -1831,7 +1959,7 @@ function openCatWorksModal(catName, itemMap, rangeTxt){
   });
 }
 
-/* ===== 星级分布作品列表弹窗：缩略图 80×80，点击作品进入详情 ===== */
+/* ===== 星级分布作品列表弹窗：缩略图 3:4 竖版，点击作品进入详情 ===== */
 function openStarWorksModal(k, itemMap, rangeTxt){
   var items=Object.keys(itemMap).map(function(id){return itemMap[id]});
   items.sort(function(a,b){return (workCreatedAt(b.w)||0)-(workCreatedAt(a.w)||0)});
@@ -1843,7 +1971,7 @@ function openStarWorksModal(k, itemMap, rangeTxt){
     items.forEach(function(it){
       var w=it.w,cover=workCover(w),ct=fmtWorkCreated(w);
       h+='<div data-starwork="'+w.id+'" data-star="'+k+'" style="display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #f2f2f5;cursor:pointer;align-items:center">';
-      h+='<div style="width:80px;height:80px;border-radius:10px;overflow:hidden;background:#d8d8dd;flex-shrink:0">'+(cover?'<img src="'+cover+'" style="width:100%;height:100%;object-fit:cover;display:block" loading="lazy">':'')+'</div>';
+      h+='<div style="width:72px;aspect-ratio:3/4;border-radius:10px;overflow:hidden;background:#d8d8dd;flex-shrink:0">'+(cover?'<img src="'+cover+'" style="width:100%;height:100%;object-fit:cover;display:block" loading="lazy">':'')+'</div>';
       h+='<div style="flex:1;min-width:0">';
       h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'+starsHTML(w.rating||0,true,true)+'<span class="muted" style="flex-shrink:0">本时段 '+fmtDur(it.min)+'</span></div>';
       h+='<div class="muted" style="margin-top:4px;font-size:12px;line-height:1.5">总时长 '+fmtDur(workTotal(w))+(ct?' · 添加 '+esc(ct):'')+'</div>';
@@ -1966,21 +2094,44 @@ function renderStats(){
     chartTitle='每周时长';
     var base=new Date(y,m-off,1),yy=base.getFullYear(),mm2=base.getMonth();
     var days=new Date(yy,mm2+1,0).getDate();
-    var weekMin=[0,0,0,0];
-    for(var d2=1;d2<=days;d2++){
-      var ds2=yy+'-'+pad(mm2+1)+'-'+pad(d2);
-      var wk=Math.min(3,Math.floor((d2-1)/7));
-      var v2=allStages.filter(function(s){return s.date===ds2}).reduce(function(a,s){return a+s.duration},0);
-      weekMin[wk]+=v2;
-      total+=v2;
+    var dayMap={};
+    allStages.forEach(function(s){if(s.date)dayMap[s.date]=(dayMap[s.date]||0)+s.duration});
+    var firstDay=new Date(yy,mm2,1),lastDay=new Date(yy,mm2,days);
+    var dowF=(firstDay.getDay()+6)%7;
+    var wsMon=new Date(firstDay);wsMon.setDate(firstDay.getDate()-dowF);
+    var dowL=(lastDay.getDay()+6)%7;
+    var weSun=new Date(lastDay);weSun.setDate(lastDay.getDate()+(6-dowL));
+    var monthPrefix=yy+'-'+pad(mm2+1);
+    var weeks=[];
+    var wcur=new Date(wsMon);
+    while(wcur<=weSun){
+      var wsun=new Date(wcur);wsun.setDate(wcur.getDate()+6);
+      weeks.push({mon:new Date(wcur),sun:wsun});
+      wcur.setDate(wcur.getDate()+7);
     }
-    for(var w=0;w<4;w++)pts.push({l:'第'+(w+1)+'周',v:weekMin[w]});
+    var todayD=new Date();
+    weeks.forEach(function(wk){
+      var min=0,wd=new Date(wk.mon);
+      while(wd<=wk.sun){
+        var ds=fmtDate(wd);
+        if(ds.slice(0,7)===monthPrefix)min+=dayMap[ds]||0;
+        wd.setDate(wd.getDate()+1);
+      }
+      var md=function(dt){return (dt.getMonth()+1)+'/'+dt.getDate()};
+      var label=(wk.mon.getMonth()!==wk.sun.getMonth())?md(wk.mon)+'-'+md(wk.sun):md(wk.mon);
+      pts.push({l:label,v:min});
+      total+=min;
+    });
     periodLabel=yy+'年'+(mm2+1)+'月';
-    var daysPassed=isCurrent?now.getDate():days;
-    var weeksPassed=Math.min(4,Math.ceil(daysPassed/7));
+    var weeksPassed=0;
+    weeks.forEach(function(wk){
+      if(wk.sun<=todayD)weeksPassed++;
+      else if(wk.mon<=todayD)weeksPassed++;
+    });
+    if(!isCurrent)weeksPassed=weeks.length;
     if(weeksPassed<1)weeksPassed=1;
     avgLabel='平均每周';avgVal=total/weeksPassed;
-    if(isCurrent&&weeksPassed<4)avgNote='已过 '+weeksPassed+' 周';
+    if(isCurrent&&weeksPassed<weeks.length)avgNote='已过 '+weeksPassed+' 周';
   }else{
     chartTitle='每月时长';var yy2=y-off;
     for(var mm3=1;mm3<=12;mm3++){var pre=yy2+'-'+pad(mm3);
@@ -2353,7 +2504,7 @@ function renderSettings(){
   h+='<button class="btn o" id="expBtn">一键导出所有数据</button><button class="btn o" id="impBtn">一键导入数据</button>';
   var totalImgs=0;DB.works.forEach(function(w){totalImgs+=workImgCount(w)});
   h+='<div class="card"><h3>存储</h3><div class="muted">作品 '+DB.works.length+' 个 · 图片 '+totalImgs+' 张<br>使用 '+(idb?'IndexedDB':'内存（本次会话有效，退出后丢失）')+'<br>新图压缩：长边≤'+IMG_MAX_SIDE+'px，JPEG质量 '+Math.round(IMG_QUALITY*100)+'%</div></div>';
-  h+='<div class="card"><h3>说明</h3><div class="muted">所有图片均可点开查看大图，支持双指缩放、双击放大、拖拽、滚轮缩放。评分支持半颗星（点星星左半边 = 半颗，右半边 = 整颗）；统计中半颗会归入相邻的整颗（如 1.5 星归入 1 星）。计划分两种：按时间（作品按时间轴顺延，可跨节点）和按张数（每个作品计1张，按加入顺序分配，展示作品的最新进度图）。一个作品可以同时加入多个计划。计划完成后自动归档。每个计划（含已归档）详情页都有热力图：按时间计划显示每天画了多久，按张数计划显示每天画了几个作品，可切换月份；热力图颜色固定为深蓝灰，点热力图上的某一天可直接查看当天的图片。计划卡片与详情页会标注首张图、末张图的时间（24小时制）以及总共花费的天数。作品卡片与详情页会显示添加作品时的具体时间（24小时制精确到分）。添加作品时，一次上传的多张图片会分组显示，但仍可一起翻阅。月统计固定按 4 周展示（1-7 / 8-14 / 15-21 / 22-月末）。统计页的图片日历可点击标题选择年月日，点“今”一键回到本月。每日时长图表点击日期会显示垂直虚线与下方放大的具体时长。分类汇总默认显示当日，可按全部 / 年 / 月 / 周 / 日切换，并显示所选时段合计与每个分类的作品数；点击分类行会弹出该时段内该分类涉及的作品列表，点击作品进入作品详情（不是查看进度图）。星级分布比例中每个作品只取最新一张进度图统计；点击某一星级行会弹出该星级的作品列表（缩略图 80×80），点击作品进入作品详情，返回时回到统计页面并自动重新打开该星级列表。</div></div>';
+  h+='<div class="card"><h3>说明</h3><div class="muted">所有图片均可点开查看大图，支持双指缩放、双击放大、拖拽、滚轮缩放。评分支持半颗星（点星星左半边 = 半颗，右半边 = 整颗）；统计中半颗会归入相邻的整颗（如 1.5 星归入 1 星）。计划分两种：按时间（作品按时间轴顺延，可跨节点）和按张数（每个作品计1张，按加入顺序分配，展示作品的最新进度图）。一个作品可以同时加入多个计划。计划完成后自动归档。每个计划（含已归档）详情页都有热力图：按时间计划显示每天画了多久，按张数计划显示每天画了几个作品，可切换月份；热力图颜色固定为深蓝灰，点热力图上的某一天可直接查看当天的图片。计划卡片与详情页会标注首张图、末张图的时间（24小时制）以及总共花费的天数。作品卡片与详情页会显示添加作品时的具体时间（24小时制精确到分）。添加作品时，一次上传的多张图片会分组显示，但仍可一起翻阅。月统计按自然周（周一至周日）划分，一个月覆盖到的自然周都会展示；跨月的周在前一个月和后一个月的图表中，都会计入本周落在该月的天数。统计页的图片日历可点击标题选择年月日，点“今”一键回到本月。每日时长图表点击日期会显示垂直虚线与下方放大的具体时长。分类汇总默认显示当日，可按全部 / 年 / 月 / 周 / 日切换，并显示所选时段合计与每个分类的作品数；点击分类行会弹出该时段内该分类涉及的作品列表，点击作品进入作品详情（不是查看进度图）。星级分布比例中每个作品只取最新一张进度图统计；点击某一星级行会弹出该星级的作品列表（缩略图 3:4），点击作品进入作品详情，返回时回到统计页面并自动重新打开该星级列表。主线页分为「打卡」「计划」「记录」三个子页：打卡卡片会显示上次打卡距今天数与当前连续打卡天数；打卡项和计划项都可用 ↑ ↓ 按钮调整前后顺序，排序自动保存。评分只能在作品详情页修改，画集列表、心情列表、搜索结果等普通查看位置均为只读；「记录」页按时间倒序展示每一次评分变更（旧星级 → 新星级），点击记录可进入对应作品详情。</div></div>';
   view.innerHTML=h;
   document.getElementById('addCat').onclick=addCategoryModal;
   document.getElementById('compressBtn').onclick=compressAllStoredImages;
@@ -2373,7 +2524,7 @@ function renderSettings(){
 }
 
 function exportAll(){
-  var pack={version:1,exportedAt:new Date().toISOString(),categories:DB.categories,works:DB.works,checkins:DB.checkins,checkinLogs:DB.checkinLogs,plans:DB.plans,todayBgImg:todayBgImg};
+  var pack={version:1,exportedAt:new Date().toISOString(),categories:DB.categories,works:DB.works,checkins:DB.checkins,checkinLogs:DB.checkinLogs,plans:DB.plans,starHistory:DB.starHistory,todayBgImg:todayBgImg};
   var json=JSON.stringify(pack),fileName='draw-backup-'+today()+'.json',file=null;
   try{file=new File([json],fileName,{type:'application/json'})}catch(e){}
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -2398,9 +2549,9 @@ function importAll(){
     rd.onload=function(){
       try{
         var pack=JSON.parse(rd.result);
-        var stores=['categories','works','checkins','checkinLogs','plans','settings'];
+        var stores=['categories','works','checkins','checkinLogs','plans','settings','starHistory'];
         Promise.all(stores.map(function(s){return idbClear(s)})).then(function(){
-          DB.categories=pack.categories||[];DB.works=pack.works||[];DB.checkins=pack.checkins||[];DB.checkinLogs=pack.checkinLogs||[];DB.plans=pack.plans||[];
+          DB.categories=pack.categories||[];DB.works=pack.works||[];DB.checkins=pack.checkins||[];DB.checkinLogs=pack.checkinLogs||[];DB.plans=pack.plans||[];DB.starHistory=pack.starHistory||[];
           todayBgImg=pack.todayBgImg||null;
           var ps=[];
           DB.categories.forEach(function(c){ps.push(idbPut('categories',c))});
@@ -2408,6 +2559,7 @@ function importAll(){
           DB.checkins.forEach(function(c){ps.push(idbPut('checkins',c))});
           DB.checkinLogs.forEach(function(c){ps.push(idbPut('checkinLogs',c))});
           DB.plans.forEach(function(c){ps.push(idbPut('plans',c))});
+          DB.starHistory.forEach(function(c){ps.push(idbPut('starHistory',c))});
           if(todayBgImg)ps.push(idbPut('settings',{id:'todayBg',img:todayBgImg}));
           Promise.all(ps).then(function(){toast('导入完成');go('collections')});
         });
@@ -2425,25 +2577,15 @@ function showBootError(msg){
 }
 function hideBootError(){var box=document.getElementById('bootErr');if(box)box.style.display='none'}
 
-/* ===== 启动：先快速渲染分类骨架，再异步加载作品等数据 ===== */
+/* ===== 启动：先显示统计占位，再异步加载全部数据后渲染统计页 ===== */
 (function boot(){
-  /* 立即渲染分类骨架，不等 IDB，避免出现“加载中…”或白屏 */
-  var initialNames=['练习','创作','速写','长期作品'];
+  /* 默认统计页：显示轻量占位，避免白屏；数据到齐后渲染完整统计页 */
   try{
-    var cached=localStorage.getItem('draw_cat_names');
-    if(cached){var parsed=JSON.parse(cached);if(Array.isArray(parsed)&&parsed.length)initialNames=parsed;}
-  }catch(e){}
-  try{
-    state.tab='collections';state.category=null;state.workId=null;state.mood=null;
-    titleEl.textContent='画集';
-    actionEl.style.display='block';actionEl.onclick=addCategoryModal;
+    state.tab='stats';state.category=null;state.workId=null;state.mood=null;
+    titleEl.textContent='统计';
+    actionEl.style.display='none';
     backEl.style.display='none';
-    var sk='<div class="grid11">';
-    initialNames.forEach(function(name){
-      sk+='<div class="cat-tile"><div class="thumb"></div><div class="meta"><div class="nm">'+esc(name)+'</div><div class="tm">&nbsp;</div></div></div>';
-    });
-    sk+='</div>';
-    view.innerHTML=sk;
+    view.innerHTML='<div class="card today-card"><div class="today-content"><div class="today-label">今日画画</div><div class="today-value">0分</div><div class="today-total">正在读取…</div></div></div>';
   }catch(e){}
 
   function cacheCatNames(){
@@ -2475,14 +2617,9 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
       });
     }
     hideBootError();
-    /* 首屏骨架：只显示分类，封面与时长等数据到齐后再刷新 */
-    try{
-      if(state.tab==='collections'){renderCollections()}
-      else{go(state.tab==='planDetail'?'checkins':state.tab)}
-    }catch(e){}
-    return Promise.all([idbAll('works'),idbAll('checkins'),idbAll('checkinLogs'),idbAll('plans'),idbAll('settings')]);
+    return Promise.all([idbAll('works'),idbAll('checkins'),idbAll('checkinLogs'),idbAll('plans'),idbAll('settings'),idbAll('starHistory')]);
   }).then(function(r){
-    DB.works=r[0]||[];DB.checkins=r[1]||[];DB.checkinLogs=r[2]||[];DB.plans=r[3]||[];
+    DB.works=r[0]||[];DB.checkins=r[1]||[];DB.checkinLogs=r[2]||[];DB.plans=r[3]||[];DB.starHistory=r[5]||[];
     var st=(r[4]||[]).filter(function(x){return x.id==='todayBg'})[0];
     todayBgImg=st?st.img:null;
     hideBootError();
@@ -2491,7 +2628,7 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
     setTimeout(function(){try{checkAndArchivePlans()}catch(e){}},200);
   }).catch(function(e){
     console.warn('IDB 初始化失败，切换内存模式：',e);
-    idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.plans=[];todayBgImg=null;
+    idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
     ['练习','创作','速写','长期作品'].forEach(function(n){DB.categories.push({id:uid(),name:n})});
     hideBootError();
     finishRender();
