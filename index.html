@@ -319,7 +319,7 @@ var DB={categories:[],works:[],checkins:[],checkinLogs:[],checkinMarks:[],plans:
 var state={tab:'stats',category:null,workId:null,workImgIdx:0,planId:null,nodeIdx:0,statRange:'week',statOffset:0,calMonth:new Date(),ckSub:'checkin',ckSelectedId:null,archFoldOpen:false,searchFoldOpen:false,q:'',stars:[],_editWorkId:null,_editStages:null,checkinCalMonth:{},mood:null,
   catRange:{type:'day',off:0},starRange:{type:'all',off:0},searchRange:{type:'all',off:0},planHeatMonth:{}};
 var view=document.getElementById('view'),titleEl=document.getElementById('title'),backEl=document.getElementById('back'),actionEl=document.getElementById('action');
-var todayBgImg=null,todayShowTimer=null,viewerImgs=[],viewerIdx=0,viewerSyncWork=false,idb=null,memStore={};
+var todayBgImg=null,todayShowTimer=null,viewerImgs=[],viewerIdx=0,viewerSyncWork=false;
 var starDistImgs={};
 var starDistWorks={};
 var pendingStarReturn=null;
@@ -666,21 +666,29 @@ function finishCompress(savedBytes){
   if(state.tab==='settings')renderSettings();
 }
 
-function idbAvailable(){try{return window.indexedDB&&window.location.protocol!=='file:';}catch(e){return false}}
-function openIDB(){return new Promise(function(res,rej){
-  if(!idbAvailable()){rej(new Error('当前环境不支持 IndexedDB'));return;}
-  var req;try{req=indexedDB.open('draw_idb',3);}catch(e){rej(e);return;}
-  req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','checkinMarks','plans','settings','starHistory'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
-  req.onsuccess=function(e){idb=e.target.result;idb.onerror=function(){};idb.onversionchange=function(){try{idb.close()}catch(e){}};res()};
-  req.onerror=function(e){rej(e.target.error||new Error('IDB 打开失败'))};
-  req.onblocked=function(){rej(new Error('IDB 被其他页面占用'))};
-  setTimeout(function(){if(!idb)rej(new Error('IDB 打开超时'))},2000);
-});}
-function tx(s,m){return idb.transaction(s,m||'readonly').objectStore(s)}
-function idbAll(s){if(!idb)return Promise.resolve(memStore[s]?Object.values(memStore[s]):[]);return new Promise(function(res,rej){var r=tx(s).getAll();r.onsuccess=function(){res(r.result)};r.onerror=function(){rej(r.error)}})}
-function idbPut(s,o){if(!idb){memStore[s]=memStore[s]||{};memStore[s][o.id]=o;return Promise.resolve()}return new Promise(function(res,rej){var r=tx(s,'readwrite').put(o);r.onsuccess=function(){res()};r.onerror=function(){rej(r.error)}})}
-function idbDel(s,id){if(!idb){if(memStore[s])delete memStore[s][id];return Promise.resolve()}return new Promise(function(res,rej){var r=tx(s,'readwrite').delete(id);r.onsuccess=function(){res()};r.onerror=function(){rej(r.error)}})}
-function idbClear(s){if(!idb){memStore[s]={};return Promise.resolve()}return new Promise(function(res,rej){var r=tx(s,'readwrite').clear();r.onsuccess=function(){res()};r.onerror=function(){rej(r.error)}})}
+/* ===== localStorage 持久化存储（关闭页面后数据不丢失，清除浏览器缓存才会清空） ===== */
+var LS_PREFIX='draw_store_';
+function lsKey(s){return LS_PREFIX+s}
+function lsRead(s){
+  try{var raw=localStorage.getItem(lsKey(s));if(!raw)return [];var arr=JSON.parse(raw);return Array.isArray(arr)?arr:[]}catch(e){return []}
+}
+function lsWrite(s,arr){
+  try{localStorage.setItem(lsKey(s),JSON.stringify(arr));return true}
+  catch(e){console.warn('localStorage 写入失败：',e);try{toast('本地存储空间不足，本次改动可能未保存')}catch(_){}return false}
+}
+function openIDB(){return Promise.resolve()}
+function idbAll(s){return Promise.resolve(lsRead(s))}
+function idbPut(s,o){
+  var arr=lsRead(s);var i=-1;
+  for(var k=0;k<arr.length;k++){if(String(arr[k].id)===String(o.id)){i=k;break}}
+  if(i>=0)arr[i]=o;else arr.push(o);
+  lsWrite(s,arr);return Promise.resolve();
+}
+function idbDel(s,id){
+  var arr=lsRead(s).filter(function(x){return String(x.id)!==String(id)});
+  lsWrite(s,arr);return Promise.resolve();
+}
+function idbClear(s){lsWrite(s,[]);return Promise.resolve()}
 
 function bindTapAndDoubleTap(el,onSingle,onDouble){
   var lastTap=0,timer=null;
@@ -2613,7 +2621,7 @@ function renderSettings(){
   h+='<button class="btn" id="compressBtn" style="background:#c33;margin-bottom:10px">压缩已存图片</button>';
   h+='<button class="btn o" id="expBtn">一键导出所有数据</button><button class="btn o" id="impBtn">一键导入数据</button>';
   var totalImgs=0;DB.works.forEach(function(w){totalImgs+=workImgCount(w)});
-  h+='<div class="card"><h3>存储</h3><div class="muted">作品 '+DB.works.length+' 个 · 图片 '+totalImgs+' 张<br>使用 '+(idb?'IndexedDB':'内存（本次会话有效，退出后丢失）')+'<br>新图压缩：长边≤'+IMG_MAX_SIDE+'px，JPEG质量 '+Math.round(IMG_QUALITY*100)+'%</div></div>';
+  h+='<div class="card"><h3>存储</h3><div class="muted">作品 '+DB.works.length+' 个 · 图片 '+totalImgs+' 张<br>使用 本地持久化存储（关闭页面不丢失，清除浏览器缓存后才会清空）<br>新图压缩：长边≤'+IMG_MAX_SIDE+'px，JPEG质量 '+Math.round(IMG_QUALITY*100)+'%</div></div>';
   h+='<div class="card"><h3>说明</h3><div class="muted">所有图片均可点开查看大图，支持双指缩放、双击放大、拖拽、滚轮缩放。评分支持半颗星（点星星左半边 = 半颗，右半边 = 整颗）；统计中半颗会归入相邻的整颗（如 1.5 星归入 1 星）。计划分两种：按时间（作品按时间轴顺延，可跨节点）和按张数（每个作品计1张，按加入顺序分配，展示作品的最新进度图）。一个作品可以同时加入多个计划。计划完成后自动归档。每个计划（含已归档）详情页都有热力图：按时间计划显示每天画了多久，按张数计划显示每天画了几个作品，可切换月份；热力图颜色固定为深蓝灰，点热力图上的某一天可直接查看当天的图片。计划卡片与详情页会标注首张图、末张图的时间（24小时制）以及总共花费的天数。作品卡片与详情页会显示添加作品时的具体时间（24小时制精确到分）。添加作品时，一次上传的多张图片会分组显示，但仍可一起翻阅。月统计按自然周（周一至周日）划分，一个月覆盖到的自然周都会展示；跨月的周在前一个月和后一个月的图表中，都会计入本周落在该月的天数。统计页的图片日历可点击标题选择年月日，点“今”一键回到本月。每日时长图表点击日期会显示垂直虚线与下方放大的具体时长。分类汇总默认显示当日，可按全部 / 年 / 月 / 周 / 日切换，并显示所选时段合计与每个分类的作品数；点击分类行会弹出该时段内该分类涉及的作品列表，点击作品进入作品详情（不是查看进度图）。星级分布比例中每个作品只取最新一张进度图统计；点击某一星级行会弹出该星级的作品列表（缩略图 3:4），点击作品进入作品详情，返回时回到统计页面并自动重新打开该星级列表。主线页分为「打卡」「计划」两个子页：打卡项以名称竖排列表展示，点开名称才展开当月情况，卡片会显示上次打卡距今天数与当前连续打卡天数；打卡项和计划项都可用 ▲ ▼ 按钮调整前后顺序，排序自动保存。评分只能在编辑作品弹窗里修改，画集列表、心情列表、作品详情、搜索结果等普通查看位置均为只读；作品详情页内会列出该作品的评分记录（旧星级 → 新星级及时间）。</div></div>';
   view.innerHTML=h;
   document.getElementById('addCat').onclick=addCategoryModal;
@@ -2724,7 +2732,7 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
     if(!DB.categories.length){
       ['练习','创作','速写','长期作品'].forEach(function(n){
         var c={id:uid(),name:n};DB.categories.push(c);
-        if(idb)idbPut('categories',c);
+        idbPut('categories',c);
       });
     }
     hideBootError();
@@ -2738,12 +2746,11 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
     finishRender();
     setTimeout(function(){try{checkAndArchivePlans()}catch(e){}},200);
   }).catch(function(e){
-    console.warn('IDB 初始化失败，切换内存模式：',e);
-    idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.checkinMarks=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
+    console.warn('本地存储读取失败，使用空数据启动：',e);
+    DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.checkinMarks=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
     ['练习','创作','速写','长期作品'].forEach(function(n){DB.categories.push({id:uid(),name:n})});
     hideBootError();
     finishRender();
-    setTimeout(function(){toast('当前为内存模式，数据退出后会丢失')},500);
   });
 })();
 </script>
