@@ -669,7 +669,7 @@ function finishCompress(savedBytes){
 function idbAvailable(){try{return window.indexedDB&&window.location.protocol!=='file:';}catch(e){return false}}
 function openIDB(){return new Promise(function(res,rej){
   if(!idbAvailable()){rej(new Error('当前环境不支持 IndexedDB'));return;}
-  var req;try{req=indexedDB.open('draw_idb',3);}catch(e){rej(e);return;}
+  var req;try{req=indexedDB.open('draw_idb',4);}catch(e){rej(e);return;}
   req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','checkinMarks','plans','settings','starHistory'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
   req.onsuccess=function(e){idb=e.target.result;idb.onerror=function(){};idb.onversionchange=function(){try{idb.close()}catch(e){}};res()};
   req.onerror=function(e){rej(e.target.error||new Error('IDB 打开失败'))};
@@ -2738,12 +2738,11 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
     finishRender();
     setTimeout(function(){try{checkAndArchivePlans()}catch(e){}},200);
   }).catch(function(e){
-    console.warn('IDB 初始化失败，切换内存模式：',e);
+    console.warn('本地数据库初始化失败，使用空数据启动：',e);
     idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.checkinMarks=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
     ['练习','创作','速写','长期作品'].forEach(function(n){DB.categories.push({id:uid(),name:n})});
     hideBootError();
     finishRender();
-    setTimeout(function(){toast('当前为内存模式，数据退出后会丢失')},500);
   });
 })();
 </script>
