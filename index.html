@@ -40,7 +40,7 @@ body{display:flex;flex-direction:column;height:100dvh;max-width:560px;margin:0 a
 .btn.o{background:#fff;color:#1a1a1a;border:1px solid #ddd}
 .btn.sm{display:inline-block;width:auto;padding:6px 14px;font-size:13px;margin:0}
 .btn:active{opacity:.85}.btn:disabled{opacity:.35;cursor:default}
-.btn.sm.punched{background:#f0f0f3;color:#1a1a1a;border:1px solid #e2e2e8}
+.btn.sm.punched{background:#f0f0f3;color:#1a1a1a;border:1px solid #e2e2e8;width:92px}
 .muted{color:#999;font-size:13px}.big{font-size:24px;font-weight:700}
 .grid34{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
 .grid34 .cell{aspect-ratio:3/4;background:#d8d8dd;border-radius:8px;overflow:hidden;cursor:pointer}
@@ -224,7 +224,11 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 .ck-row{display:flex;align-items:center;gap:10px;padding:14px 2px;border-bottom:1px solid #f2f2f5;cursor:pointer}
 .ck-row-main{flex:1;min-width:0;display:flex;align-items:center;gap:8px}
 .ck-row-name{font-weight:600;font-size:15px;color:#333}
-.ck-row.on .ck-row-name{color:#1a1a1a}
+.ck-row.on .ck-row-name{color:#8a8a90}
+.ck-row.on{background:#f2f3f5;border-radius:10px;padding:12px 10px;margin:0 2px;border-bottom-color:#f2f3f5}
+.ck-move-row{display:flex;justify-content:center;align-items:center;gap:16px;margin-top:12px}
+.ck-move-row .sort-btns{display:flex;gap:10px}
+.ck-move-row .sort-btns button{width:40px;height:36px;font-size:16px;border-radius:9px}
 .ck-detail{padding:10px 0 6px}
 .plan-progress-txt{font-size:12px;color:#666;margin-top:2px}
 .plan-meta{margin-top:9px;background:#f7f8fa;border-radius:8px;padding:8px 10px}
@@ -299,7 +303,7 @@ var MOOD_TAGS=['灵感爆棚','手感全开','稳扎慢练','卡住反复','惊�
 var PLAN_HEAT_COLOR='#3d4468';
 var DB={categories:[],works:[],checkins:[],checkinLogs:[],plans:[],starHistory:[]};
 var state={tab:'stats',category:null,workId:null,workImgIdx:0,planId:null,nodeIdx:0,statRange:'week',statOffset:0,calMonth:new Date(),ckSub:'checkin',ckSelectedId:null,archFoldOpen:false,searchFoldOpen:false,q:'',stars:[],_editWorkId:null,_editStages:null,checkinCalMonth:{},mood:null,
-  catRange:{type:'day',off:0},starRange:{type:'all',off:0},planHeatMonth:{}};
+  catRange:{type:'day',off:0},starRange:{type:'all',off:0},searchRange:{type:'all',off:0},planHeatMonth:{}};
 var view=document.getElementById('view'),titleEl=document.getElementById('title'),backEl=document.getElementById('back'),actionEl=document.getElementById('action');
 var todayBgImg=null,todayShowTimer=null,viewerImgs=[],viewerIdx=0,viewerSyncWork=false,idb=null,memStore={};
 var starDistImgs={};
@@ -915,6 +919,7 @@ function bindMoodTags(){
 function go(tab){
   try{
     state.tab=tab;state.category=null;state.workId=null;state.workImgIdx=0;state.planId=null;state.nodeIdx=0;state.mood=null;
+    state.ckSelectedId=null;
     state._editWorkId=null;state._editStages=null;state.searchFoldOpen=false;pendingStarReturn=null;
     renderTabs();backEl.style.display='none';
     if(tab==='collections'){actionEl.style.display='block';actionEl.onclick=addCategoryModal;renderCollections()}
@@ -1706,7 +1711,7 @@ function renderCheckins(){
         var downBtn='<button type="button" data-ckdown="'+c.id+'"'+(ckIdx===DB.checkins.length-1?' disabled':'')+' aria-label="下移">▼</button>';
         h+='<div class="ck-row'+(on?' on':'')+'">';
         h+='<div class="ck-row-main" data-cksel="'+c.id+'"><span class="ck-row-name">'+esc(c.name)+'</span></div>';
-        h+='<button class="btn sm'+(dt?' punched':'')+'" data-do="'+c.id+'"'+(dt?' style="width:112px"':'')+'>'+(dt?'已打卡':'打卡')+'</button>';
+        h+='<button class="btn sm'+(dt?' punched':'')+'" data-do="'+c.id+'">'+(dt?'已打卡':'打卡')+'</button>';
         h+='</div>';
         if(on){
           var streak=streakCount(logs);
@@ -1715,8 +1720,9 @@ function renderCheckins(){
           h+='<div class="ck-detail">';
           h+='<button class="btn'+(dt?' punched':'')+'" data-do="'+c.id+'">'+(dt?'已打卡 · 写备注':'打卡')+'</button>';
           h+='<div class="ck-stats stats3"><div class="ck-stat"><div class="num" style="font-size:16px">'+esc(lastCheckinText(logs))+'</div><div class="lbl">上次打卡</div></div><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div><div class="ck-stat"><div class="num">'+monthCount+'<small>次</small></div><div class="lbl">本月打卡</div></div></div>';
-          h+='<div class="ck-ops"><span class="sort-btns">'+upBtn+downBtn+'</span><button class="btn sm o" data-ckedit="'+c.id+'">修改</button><button class="btn sm o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></div>';
+          h+='<div class="ck-ops"><button class="btn sm o" data-ckedit="'+c.id+'">修改</button><button class="btn sm o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></div>';
           h+=checkinCalendarHTML(c.id);
+          h+='<div class="ck-move-row"><span class="sort-btns">'+upBtn+downBtn+'</span></div>';
           h+='</div>';
         }
       });
@@ -2161,6 +2167,7 @@ function renderStats(){
   h2+='<div class="card"><h3 class="card-h"><span>检索作品</span><button class="fold-btn'+(state.searchFoldOpen?'':' closed')+'" id="searchFold">▾</button></h3>';
   h2+='<div id="searchBody"'+(state.searchFoldOpen?'':' class="hidden"')+'>';
   h2+='<div class="search-bar"><input id="searchInput" type="search" placeholder="搜索备注 / 分类 / 标签 / 阶段备注 / 日期" value="'+esc(state.q||'')+'"><button class="btn sm o" id="searchClear" type="button" style="flex-shrink:0">清空</button></div>';
+  h2+=rangeSelectorHTML('searchRange', state.searchRange||{type:'all',off:0});
   h2+='<div class="chip-row" id="starChips"><button class="chip'+(state.stars.length===0?' on':'')+'" data-star="0" type="button">全部</button>';
   for(var s=5;s>=1;s--)h2+='<button class="chip'+(state.stars.indexOf(s)>=0?' on':'')+'" data-star="'+s+'" type="button">'+s+'★</button>';
   h2+='</div><div id="searchResults"></div>';
@@ -2250,11 +2257,21 @@ function syncStarChips(){
   var chips=document.getElementById('starChips');if(!chips)return;
   chips.querySelectorAll('.chip').forEach(function(x){var xv=Number(x.dataset.star);if(xv===0)x.classList.toggle('on',state.stars.length===0);else x.classList.toggle('on',state.stars.indexOf(xv)>=0)});
 }
+function workInSearchRange(w,b){
+  if(!b)return true;
+  var dates=[];
+  (w.stages||[]).forEach(function(s){if(s.date)dates.push(s.date)});
+  if(w.createdAt){var cd=new Date(w.createdAt);if(!isNaN(cd.getTime()))dates.push(fmtDate(cd))}
+  if(!dates.length)return false;
+  return dates.some(function(d){return inRange(d,b)});
+}
 function filterWorks(){
   var q=(state.q||'').trim().toLowerCase(),stars=state.stars||[];
+  var sb=rangeBounds((state.searchRange||{type:'all'}).type,(state.searchRange||{off:0}).off);
   return DB.works.filter(function(w){
     var r=Number(w.rating)||0;
     if(stars.length&&stars.indexOf(ratingBucket(r))<0)return false;
+    if(!workInSearchRange(w,sb))return false;
     if(!q)return true;
     var hay=(w.note||'')+' '+(w.category||'')+' '+((w.moods||[]).join(' '));
     (w.stages||[]).forEach(function(s){hay+=' '+(s.note||'')+' '+(s.date||'')});
@@ -2264,13 +2281,14 @@ function filterWorks(){
 function renderSearchResults(){
   var box=document.getElementById('searchResults');if(!box)return;
   var q=(state.q||'').trim(),stars=state.stars||[];
-  if(!q&&!stars.length){
-    box.innerHTML='<div class="muted" style="padding:18px 0;text-align:center">输入关键词或选择星级后显示结果</div>';
+  var sr=state.searchRange||{type:'all',off:0},hasRange=sr.type!=='all';
+  if(!q&&!stars.length&&!hasRange){
+    box.innerHTML='<div class="muted" style="padding:18px 0;text-align:center">输入关键词、选择星级或筛选时段后显示结果</div>';
     return;
   }
   var list=filterWorks();list.sort(function(a,b){return (workCreatedAt(b)||0)-(workCreatedAt(a)||0)});
   var cond=[];
-  if(q)cond.push('“'+q+'”');if(stars.length)cond.push(stars.join('、')+'★');
+  if(q)cond.push('“'+q+'”');if(stars.length)cond.push(stars.join('、')+'★');if(hasRange)cond.push(rangeLabel(sr.type,sr.off));
   var head='匹配 '+cond.join(' + ')+' · 共 '+list.length+' 个';
   var h='<div class="muted" style="margin-top:12px;font-weight:500">'+esc(head)+'</div>';
   if(!list.length){box.innerHTML=h+'<div class="empty" style="padding:24px 10px">没有匹配的作品</div>';return}
