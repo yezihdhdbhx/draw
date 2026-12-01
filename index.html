@@ -230,20 +230,6 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 .ck-move-row .sort-btns button{width:40px;height:36px;font-size:16px;border-radius:9px}
 .ck-detail{padding:12px 10px;background:#f2f3f5;border-radius:10px;margin:6px 6px;font-size:13px}
 .ck-detail .ck-stat{background:#fff}
-.ck-detail .ck-stat .num{font-size:15px;line-height:1.2}
-.ck-detail .ck-stat .num.long{font-size:13px}
-.mark-box{background:#fff;border-radius:10px;padding:10px 12px;margin:10px 0}
-.mark-box-title{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;color:#333;margin-bottom:4px}
-.mark-box-title .mm{font-size:11px;color:#999;font-weight:500}
-.mark-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f2f2f5;cursor:pointer}
-.mark-row:last-child{border-bottom:none}
-.mark-dot{width:8px;height:8px;border-radius:50%;background:#f5a623;flex-shrink:0}
-.mark-main{flex:1;min-width:0}
-.mark-date{font-size:13px;font-weight:600;color:#333}
-.mark-days{font-size:11px;color:#999;margin-left:6px}
-.mark-text{font-size:12px;color:#555;margin-top:2px;white-space:pre-wrap;word-break:break-word}
-.mark-empty{font-size:12px;color:#999;padding:6px 0;line-height:1.6}
-.cal .d.has-mark::before{content:'★';position:absolute;top:2px;left:3px;font-size:8px;color:#f5a623;line-height:1}
 .plan-progress-txt{font-size:12px;color:#666;margin-top:2px}
 .plan-meta{margin-top:9px;background:#f7f8fa;border-radius:8px;padding:8px 10px}
 .pm-row{display:flex;justify-content:space-between;font-size:12px;line-height:1.95;gap:10px}
@@ -315,7 +301,7 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 var IMG_MAX_SIDE=1600,IMG_QUALITY=0.82;
 var MOOD_TAGS=['灵感爆棚','手感全开','稳扎慢练','卡住反复','惊喜超标','随便摸鱼','换法试笔','小小进步','爆肝冲刺','疲惫挂机','细节打磨','产能见底','画废崩溃','自我怀疑','摆烂自救','情绪重启'];
 var PLAN_HEAT_COLOR='#3d4468';
-var DB={categories:[],works:[],checkins:[],checkinLogs:[],checkinMarks:[],plans:[],starHistory:[]};
+var DB={categories:[],works:[],checkins:[],checkinLogs:[],plans:[],starHistory:[]};
 var state={tab:'stats',category:null,workId:null,workImgIdx:0,planId:null,nodeIdx:0,statRange:'week',statOffset:0,calMonth:new Date(),ckSub:'checkin',ckSelectedId:null,archFoldOpen:false,searchFoldOpen:false,q:'',stars:[],_editWorkId:null,_editStages:null,checkinCalMonth:{},mood:null,
   catRange:{type:'day',off:0},starRange:{type:'all',off:0},searchRange:{type:'all',off:0},planHeatMonth:{}};
 var view=document.getElementById('view'),titleEl=document.getElementById('title'),backEl=document.getElementById('back'),actionEl=document.getElementById('action');
@@ -669,8 +655,8 @@ function finishCompress(savedBytes){
 function idbAvailable(){try{return window.indexedDB&&window.location.protocol!=='file:';}catch(e){return false}}
 function openIDB(){return new Promise(function(res,rej){
   if(!idbAvailable()){rej(new Error('当前环境不支持 IndexedDB'));return;}
-  var req;try{req=indexedDB.open('draw_idb',4);}catch(e){rej(e);return;}
-  req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','checkinMarks','plans','settings','starHistory'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
+  var req;try{req=indexedDB.open('draw_idb',3);}catch(e){rej(e);return;}
+  req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','plans','settings','starHistory'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
   req.onsuccess=function(e){idb=e.target.result;idb.onerror=function(){};idb.onversionchange=function(){try{idb.close()}catch(e){}};res()};
   req.onerror=function(e){rej(e.target.error||new Error('IDB 打开失败'))};
   req.onblocked=function(){rej(new Error('IDB 被其他页面占用'))};
@@ -1447,7 +1433,6 @@ function checkinCalendarHTML(id){
   var base=new Date(now.getFullYear(),now.getMonth()-off,1),y=base.getFullYear(),m=base.getMonth();
   var logs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===Number(id)});
   var set={};logs.forEach(function(l){set[l.date]=l});
-  var mset={};(DB.checkinMarks||[]).filter(function(m){return Number(m.checkinId)===Number(id)}).forEach(function(m){mset[m.date]=m});
   var prefix=y+'-'+pad(m+1),monthCount=0;
   var daysInMonth=new Date(y,m+1,0).getDate();
   for(var d=1;d<=daysInMonth;d++){
@@ -1462,11 +1447,11 @@ function checkinCalendarHTML(id){
   var td=today();
   for(var d2=1;d2<=days;d2++){
     var ds=prefix+'-'+pad(d2);
-    var hasLog=!!set[ds],hasNote=hasLog&&set[ds].note,hasMark=!!mset[ds],isFuture=ds>td;
-    cells+='<div class="d'+(hasLog?' has':'')+(ds===td?' today':'')+(hasNote?' has-note':'')+(hasMark?' has-mark':'')+(isFuture?' future':'')+'" data-ckdate="'+ds+'" data-ckid="'+id+'"><span class="dd">'+d2+'</span><span class="dur">'+(hasLog?'✓':'')+'</span></div>';
+    var hasLog=!!set[ds],hasNote=hasLog&&set[ds].note,isFuture=ds>td;
+    cells+='<div class="d'+(hasLog?' has':'')+(ds===td?' today':'')+(hasNote?' has-note':'')+(isFuture?' future':'')+'" data-ckdate="'+ds+'" data-ckid="'+id+'"><span class="dd">'+d2+'</span><span class="dur">'+(hasLog?'✓':'')+'</span></div>';
   }
   var noteCount=logs.filter(function(l){return l.note}).length;
-  var tip='<div class="muted" style="margin-bottom:10px">共 '+totalCount+' 次打卡'+(noteCount?' · '+noteCount+' 条备注':'')+' · 点日期补卡 · 点已打卡日期写备注 · 双击取消 · 长按标注</div>';
+  var tip='<div class="muted" style="margin-bottom:10px">共 '+totalCount+' 次打卡'+(noteCount?' · '+noteCount+' 条备注':'')+' · 点日期补卡 · 点已打卡日期写备注 · 双击取消</div>';
   return monthNav+tip+'<div class="cal">'+cells+'</div>';
 }
 function openCheckinNoteModal(checkinId,date){
@@ -1509,65 +1494,6 @@ function cancelCheckin(id){
     toast('已取消打卡');renderCheckins();
   });
 }
-function bindLongPress(el,cb){
-  var timer=null,fired=false;
-  function clear(){if(timer){clearTimeout(timer);timer=null}}
-  el.addEventListener('pointerdown',function(e){
-    if(e.pointerType==='mouse'&&e.button!==0)return;
-    fired=false;clear();
-    timer=setTimeout(function(){fired=true;el._suppressTap=true;cb()},500);
-  });
-  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){el.addEventListener(ev,clear)});
-  el.addEventListener('contextmenu',function(e){e.preventDefault();clear();if(!fired){el._suppressTap=true;cb()}});
-}
-function openMarkModal(markId,ckId,date){
-  var mk=markId!=null?DB.checkinMarks.find(function(x){return Number(x.id)===Number(markId)}):null;
-  if(mk){ckId=mk.checkinId;date=mk.date;}
-  var ck=DB.checkins.find(function(x){return Number(x.id)===Number(ckId)});
-  var body='<div class="muted" style="margin-bottom:10px">'+esc(ck?ck.name:'')+' · '+esc(date)+'</div><label class="fld">标注内容（可留空）</label><textarea id="ck-mark-input" placeholder="记录这个里程碑，如：第一次连续打卡一周">'+esc(mk?mk.text||'':'')+'</textarea>';
-  openModal(mk?'编辑标注':'添加标注',body,'<button class="btn o" data-close>取消</button><button class="btn" id="ck-mark-save">保存</button>');
-  document.getElementById('ck-mark-save').onclick=function(){
-    var v=document.getElementById('ck-mark-input').value.trim();
-    if(mk){mk.text=v;idbPut('checkinMarks',mk).then(function(){closeModal();toast('标注已保存');renderCheckins()});}
-    else{
-      if(date>today()){toast('不能给未来日期标注');return}
-      var nm={id:uid(),checkinId:ckId,date:date,text:v,createdAt:Date.now()};
-      DB.checkinMarks.push(nm);
-      idbPut('checkinMarks',nm).then(function(){closeModal();toast('标注已添加');renderCheckins()});
-    }
-  };
-}
-function deleteMark(markId){
-  var mk=DB.checkinMarks.find(function(x){return Number(x.id)===Number(markId)});
-  if(!mk)return;
-  idbDel('checkinMarks',mk.id).then(function(){
-    DB.checkinMarks=DB.checkinMarks.filter(function(x){return Number(x.id)!==Number(markId)});
-    toast('已取消标注');renderCheckins();
-  });
-}
-function openDayActionMenu(ckId,date){
-  var hasLog=DB.checkinLogs.some(function(l){return Number(l.checkinId)===ckId&&l.date===date});
-  var mk=getMarkOn(ckId,date);
-  var ck=DB.checkins.find(function(x){return Number(x.id)===Number(ckId)});
-  var body='<div class="muted" style="margin-bottom:12px">'+esc(ck?ck.name:'')+' · '+esc(date)+'</div>';
-  var acts=[];
-  if(hasLog)acts.push({k:'note',t:'写备注',cls:'btn o'});
-  if(mk){acts.push({k:'mark',t:'查看 / 编辑标注',cls:'btn o'});acts.push({k:'unmark',t:'取消标注',cls:'btn o',danger:1});}
-  else if(date<=today()){acts.push({k:'mark',t:'添加标注',cls:'btn'});}
-  if(hasLog)acts.push({k:'delog',t:'取消打卡',cls:'btn o',danger:1});
-  acts.forEach(function(a){body+='<button class="'+a.cls+'" data-dact="'+a.k+'"'+(a.danger?' style="color:#c33"':'')+'>'+a.t+'</button>'});
-  openModal('日期操作',body,'<button class="btn o" data-close>关闭</button>');
-  var root=document.getElementById('modalRoot');
-  root.querySelectorAll('[data-dact]').forEach(function(b){
-    b.onclick=function(){
-      var k=b.dataset.dact;
-      if(k==='note')openCheckinNoteModal(ckId,date);
-      else if(k==='mark')openMarkModal(mk?mk.id:null,ckId,date);
-      else if(k==='unmark'){closeModal();deleteMark(mk.id);}
-      else if(k==='delog'){closeModal();removeCheckinOnDate(ckId,date);}
-    };
-  });
-}
 function streakCount(logs){
   if(!logs.length)return 0;
   var set={};logs.forEach(function(d){set[d]=1});
@@ -1590,23 +1516,6 @@ function lastCheckinText(dates){
   if(diff<=0)return '今天已打卡';
   if(diff===1)return '昨天打卡';
   return diff+' 天前打卡';
-}
-function getCheckinMarks(checkinId){
-  return (DB.checkinMarks||[]).filter(function(m){return Number(m.checkinId)===Number(checkinId)}).sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0)});
-}
-function getMarkOn(checkinId,date){
-  return (DB.checkinMarks||[]).find(function(m){return Number(m.checkinId)===Number(checkinId)&&m.date===date})||null;
-}
-function markDaysText(mark){
-  var diff=daysBetween(mark.date,today());
-  if(diff==null)return mark.date;
-  if(diff<=0)return '今天标注';
-  if(diff===1)return '昨天标注';
-  return diff+' 天前标注';
-}
-function monthMarkCount(checkinId){
-  var mp=today().slice(0,7);
-  return getCheckinMarks(checkinId).filter(function(m){return (m.date||'').slice(0,7)===mp}).length;
 }
 function recordStarChange(w,from,to){
   from=Number(from)||0;to=Number(to)||0;
@@ -1808,21 +1717,9 @@ function renderCheckins(){
           var streak=streakCount(logs);
           var monthPrefix=td.slice(0,7);
           var monthCount=logs.filter(function(ds){return ds.slice(0,7)===monthPrefix}).length;
-          var marks=getCheckinMarks(c.id);
-          var mCount=monthMarkCount(c.id);
           h+='<div class="ck-detail">';
           h+='<button class="btn'+(dt?' punched':'')+'" data-do="'+c.id+'">'+(dt?'已打卡 · 写备注':'打卡')+'</button>';
-          h+='<div class="ck-stats stats3"><div class="ck-stat"><div class="num long">'+esc(lastCheckinText(logs))+'</div><div class="lbl">上次打卡</div></div><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div><div class="ck-stat"><div class="num">'+monthCount+'<small>次</small></div><div class="lbl">本月打卡</div></div></div>';
-          h+='<div class="mark-box">';
-          h+='<div class="mark-box-title"><span>里程碑标注</span><span class="mm">本月标注 '+mCount+' 天</span></div>';
-          if(marks.length){
-            marks.forEach(function(mk){
-              h+='<div class="mark-row" data-mark="'+mk.id+'"><span class="mark-dot"></span><div class="mark-main"><div><span class="mark-date">'+esc(mk.date)+'</span><span class="mark-days">'+esc(markDaysText(mk))+'</span></div>'+(mk.text?'<div class="mark-text">'+esc(mk.text)+'</div>':'')+'</div></div>';
-            });
-          }else{
-            h+='<div class="mark-empty">长按日历上的某一天，可添加标注记录里程碑</div>';
-          }
-          h+='</div>';
+          h+='<div class="ck-stats stats3"><div class="ck-stat"><div class="num" style="font-size:16px">'+esc(lastCheckinText(logs))+'</div><div class="lbl">上次打卡</div></div><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div><div class="ck-stat"><div class="num">'+monthCount+'<small>次</small></div><div class="lbl">本月打卡</div></div></div>';
           h+='<div class="ck-ops"><button class="btn sm o" data-ckedit="'+c.id+'">修改</button><button class="btn sm o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></div>';
           h+=checkinCalendarHTML(c.id);
           h+='<div class="ck-move-row"><span class="sort-btns">'+upBtn+downBtn+'</span></div>';
@@ -1848,29 +1745,21 @@ function renderCheckins(){
   view.querySelectorAll('[data-cknext]').forEach(function(b){b.onclick=function(e){e.stopPropagation();var id=Number(b.dataset.cknext);var o=state.checkinCalMonth[id]||0;if(o>0){state.checkinCalMonth[id]=o-1;renderCheckins()}}});
   view.querySelectorAll('[data-ckdate]').forEach(function(el){
     var ckId=Number(el.dataset.ckid),date=el.dataset.ckdate;
-    var guard=function(fn){return function(){if(el._suppressTap){el._suppressTap=false;return}fn()}};
-    bindTapAndDoubleTap(el,guard(function(){
+    bindTapAndDoubleTap(el,function(){
       var has=DB.checkinLogs.some(function(l){return Number(l.checkinId)===ckId&&l.date===date});
       if(has)openCheckinNoteModal(ckId,date);else addCheckinOnDate(ckId,date);
-    }),guard(function(){removeCheckinOnDate(ckId,date)}));
-    bindLongPress(el,function(){openDayActionMenu(ckId,date)});
-  });
-  view.querySelectorAll('[data-mark]').forEach(function(el){
-    el.onclick=function(){openMarkModal(Number(el.dataset.mark))};
+    },function(){removeCheckinOnDate(ckId,date)});
   });
   view.querySelectorAll('[data-ckedit]').forEach(function(b){b.onclick=function(){editCheckinModal(Number(b.dataset.ckedit))}});
   view.querySelectorAll('[data-ckdel]').forEach(function(b){b.onclick=function(){
     if(!confirm('删除这个打卡项及其所有记录？'))return;
     var id=Number(b.dataset.ckdel);
     var logs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===id});
-    var marks=DB.checkinMarks.filter(function(m){return Number(m.checkinId)===id});
     var ps=logs.map(function(l){return idbDel('checkinLogs',l.id)});
-    marks.forEach(function(mk){ps.push(idbDel('checkinMarks',mk.id))});
     ps.push(idbDel('checkins',id));
     Promise.all(ps).then(function(){
       DB.checkins=DB.checkins.filter(function(x){return Number(x.id)!==id});
       DB.checkinLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)!==id});
-      DB.checkinMarks=DB.checkinMarks.filter(function(m){return Number(m.checkinId)!==id});
       if(Number(state.ckSelectedId)===id)state.ckSelectedId=null;
       toast('已删除');renderCheckins();
     });
@@ -2634,7 +2523,7 @@ function renderSettings(){
 }
 
 function exportAll(){
-  var pack={version:1,exportedAt:new Date().toISOString(),categories:DB.categories,works:DB.works,checkins:DB.checkins,checkinLogs:DB.checkinLogs,checkinMarks:DB.checkinMarks,plans:DB.plans,starHistory:DB.starHistory,todayBgImg:todayBgImg};
+  var pack={version:1,exportedAt:new Date().toISOString(),categories:DB.categories,works:DB.works,checkins:DB.checkins,checkinLogs:DB.checkinLogs,plans:DB.plans,starHistory:DB.starHistory,todayBgImg:todayBgImg};
   var json=JSON.stringify(pack),fileName='draw-backup-'+today()+'.json',file=null;
   try{file=new File([json],fileName,{type:'application/json'})}catch(e){}
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -2659,16 +2548,15 @@ function importAll(){
     rd.onload=function(){
       try{
         var pack=JSON.parse(rd.result);
-        var stores=['categories','works','checkins','checkinLogs','checkinMarks','plans','settings','starHistory'];
+        var stores=['categories','works','checkins','checkinLogs','plans','settings','starHistory'];
         Promise.all(stores.map(function(s){return idbClear(s)})).then(function(){
-          DB.categories=pack.categories||[];DB.works=pack.works||[];DB.checkins=pack.checkins||[];DB.checkinLogs=pack.checkinLogs||[];DB.checkinMarks=pack.checkinMarks||[];DB.plans=pack.plans||[];DB.starHistory=pack.starHistory||[];
+          DB.categories=pack.categories||[];DB.works=pack.works||[];DB.checkins=pack.checkins||[];DB.checkinLogs=pack.checkinLogs||[];DB.plans=pack.plans||[];DB.starHistory=pack.starHistory||[];
           todayBgImg=pack.todayBgImg||null;
           var ps=[];
           DB.categories.forEach(function(c){ps.push(idbPut('categories',c))});
           DB.works.forEach(function(w){ps.push(idbPut('works',w))});
           DB.checkins.forEach(function(c){ps.push(idbPut('checkins',c))});
           DB.checkinLogs.forEach(function(c){ps.push(idbPut('checkinLogs',c))});
-          DB.checkinMarks.forEach(function(c){ps.push(idbPut('checkinMarks',c))});
           DB.plans.forEach(function(c){ps.push(idbPut('plans',c))});
           DB.starHistory.forEach(function(c){ps.push(idbPut('starHistory',c))});
           if(todayBgImg)ps.push(idbPut('settings',{id:'todayBg',img:todayBgImg}));
@@ -2728,21 +2616,22 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
       });
     }
     hideBootError();
-    return Promise.all([idbAll('works'),idbAll('checkins'),idbAll('checkinLogs'),idbAll('checkinMarks'),idbAll('plans'),idbAll('settings'),idbAll('starHistory')]);
+    return Promise.all([idbAll('works'),idbAll('checkins'),idbAll('checkinLogs'),idbAll('plans'),idbAll('settings'),idbAll('starHistory')]);
   }).then(function(r){
-    DB.works=r[0]||[];DB.checkins=r[1]||[];DB.checkinLogs=r[2]||[];DB.checkinMarks=r[3]||[];DB.plans=r[4]||[];DB.starHistory=r[6]||[];
-    var st=(r[5]||[]).filter(function(x){return x.id==='todayBg'})[0];
+    DB.works=r[0]||[];DB.checkins=r[1]||[];DB.checkinLogs=r[2]||[];DB.plans=r[3]||[];DB.starHistory=r[5]||[];
+    var st=(r[4]||[]).filter(function(x){return x.id==='todayBg'})[0];
     todayBgImg=st?st.img:null;
     hideBootError();
     cacheCatNames();
     finishRender();
     setTimeout(function(){try{checkAndArchivePlans()}catch(e){}},200);
   }).catch(function(e){
-    console.warn('本地数据库初始化失败，使用空数据启动：',e);
-    idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.checkinMarks=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
+    console.warn('IDB 初始化失败，切换内存模式：',e);
+    idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
     ['练习','创作','速写','长期作品'].forEach(function(n){DB.categories.push({id:uid(),name:n})});
     hideBootError();
     finishRender();
+    setTimeout(function(){toast('当前为内存模式，数据退出后会丢失')},500);
   });
 })();
 </script>
