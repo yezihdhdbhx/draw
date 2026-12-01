@@ -230,6 +230,24 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 .ck-move-row .sort-btns button{width:40px;height:36px;font-size:16px;border-radius:9px}
 .ck-detail{padding:12px 10px;background:#f2f3f5;border-radius:10px;margin:6px 6px;font-size:13px}
 .ck-detail .ck-stat{background:#fff}
+/* 打卡状态：今日状态与上次打卡同行 */
+.ck-status-line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:2px 2px 12px}
+.ck-badge{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:14px;font-size:12px;font-weight:600;line-height:1.2;flex-shrink:0}
+.ck-badge.done{background:#1a1a1a;color:#fff}
+.ck-badge.undone{background:#f0f0f3;color:#888}
+.ck-last{font-size:12px;color:#888;text-align:right;line-height:1.4;min-width:0}
+.ck-last b{color:#333;font-weight:600}
+/* 标注里程碑条 */
+.mark-strip{display:flex;align-items:flex-start;gap:8px;background:#f7f8fa;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+.mark-strip .mk-flag{flex-shrink:0;font-size:15px;line-height:1.3}
+.mark-strip .mk-body{flex:1;min-width:0}
+.mark-strip .mk-label{font-weight:600;color:#1a1a1a;line-height:1.4;word-break:break-word}
+.mark-strip .mk-meta{font-size:12px;color:#888;margin-top:2px;line-height:1.5}
+.mark-strip .mk-empty{color:#aaa;font-size:12px}
+/* 日历上的标注星标（左上，区别于右下备注点） */
+.cal .d.has-mark::before{content:'★';position:absolute;top:2px;left:3px;font-size:8px;line-height:1;color:#3d4468;z-index:1}
+.cal .d.has-mark.has::before{color:#fff}
+.cal .d.has-mark.future{opacity:.6}
 .plan-progress-txt{font-size:12px;color:#666;margin-top:2px}
 .plan-meta{margin-top:9px;background:#f7f8fa;border-radius:8px;padding:8px 10px}
 .pm-row{display:flex;justify-content:space-between;font-size:12px;line-height:1.95;gap:10px}
@@ -301,7 +319,7 @@ label.fld{display:block;margin-bottom:4px;font-size:13px;color:#666;font-weight:
 var IMG_MAX_SIDE=1600,IMG_QUALITY=0.82;
 var MOOD_TAGS=['灵感爆棚','手感全开','稳扎慢练','卡住反复','惊喜超标','随便摸鱼','换法试笔','小小进步','爆肝冲刺','疲惫挂机','细节打磨','产能见底','画废崩溃','自我怀疑','摆烂自救','情绪重启'];
 var PLAN_HEAT_COLOR='#3d4468';
-var DB={categories:[],works:[],checkins:[],checkinLogs:[],plans:[],starHistory:[]};
+var DB={categories:[],works:[],checkins:[],checkinLogs:[],checkinMarks:[],plans:[],starHistory:[]};
 var state={tab:'stats',category:null,workId:null,workImgIdx:0,planId:null,nodeIdx:0,statRange:'week',statOffset:0,calMonth:new Date(),ckSub:'checkin',ckSelectedId:null,archFoldOpen:false,searchFoldOpen:false,q:'',stars:[],_editWorkId:null,_editStages:null,checkinCalMonth:{},mood:null,
   catRange:{type:'day',off:0},starRange:{type:'all',off:0},searchRange:{type:'all',off:0},planHeatMonth:{}};
 var view=document.getElementById('view'),titleEl=document.getElementById('title'),backEl=document.getElementById('back'),actionEl=document.getElementById('action');
@@ -655,8 +673,8 @@ function finishCompress(savedBytes){
 function idbAvailable(){try{return window.indexedDB&&window.location.protocol!=='file:';}catch(e){return false}}
 function openIDB(){return new Promise(function(res,rej){
   if(!idbAvailable()){rej(new Error('当前环境不支持 IndexedDB'));return;}
-  var req;try{req=indexedDB.open('draw_idb',3);}catch(e){rej(e);return;}
-  req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','plans','settings','starHistory'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
+  var req;try{req=indexedDB.open('draw_idb',4);}catch(e){rej(e);return;}
+  req.onupgradeneeded=function(e){try{var d=e.target.result;['categories','works','checkins','checkinLogs','checkinMarks','plans','settings','starHistory'].forEach(function(n){if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'});});}catch(err){}};
   req.onsuccess=function(e){idb=e.target.result;idb.onerror=function(){};idb.onversionchange=function(){try{idb.close()}catch(e){}};res()};
   req.onerror=function(e){rej(e.target.error||new Error('IDB 打开失败'))};
   req.onblocked=function(){rej(new Error('IDB 被其他页面占用'))};
@@ -1433,11 +1451,13 @@ function checkinCalendarHTML(id){
   var base=new Date(now.getFullYear(),now.getMonth()-off,1),y=base.getFullYear(),m=base.getMonth();
   var logs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===Number(id)});
   var set={};logs.forEach(function(l){set[l.date]=l});
-  var prefix=y+'-'+pad(m+1),monthCount=0;
+  var marks=getCheckinMarks(id),mset={};marks.forEach(function(mk){mset[mk.date]=mk});
+  var prefix=y+'-'+pad(m+1),monthCount=0,monthMarkCount=0;
   var daysInMonth=new Date(y,m+1,0).getDate();
   for(var d=1;d<=daysInMonth;d++){
     var dsCheck=prefix+'-'+pad(d);
     if(set[dsCheck]){monthCount++;}
+    if(mset[dsCheck]){monthMarkCount++;}
   }
   var totalCount=logs.length;
   var monthNav='<div class="cal-month-nav"><button class="cal-nav-btn" data-ckprev="'+id+'" type="button">‹</button><span class="cal-month-label">'+y+'年'+(m+1)+'月'+(off===0?' · 本月':'')+'</span><button class="cal-nav-btn" data-cknext="'+id+'" type="button"'+(off===0?' disabled':'')+'>›</button></div>';
@@ -1447,12 +1467,80 @@ function checkinCalendarHTML(id){
   var td=today();
   for(var d2=1;d2<=days;d2++){
     var ds=prefix+'-'+pad(d2);
-    var hasLog=!!set[ds],hasNote=hasLog&&set[ds].note,isFuture=ds>td;
-    cells+='<div class="d'+(hasLog?' has':'')+(ds===td?' today':'')+(hasNote?' has-note':'')+(isFuture?' future':'')+'" data-ckdate="'+ds+'" data-ckid="'+id+'"><span class="dd">'+d2+'</span><span class="dur">'+(hasLog?'✓':'')+'</span></div>';
+    var hasLog=!!set[ds],hasNote=hasLog&&set[ds].note,hasMark=!!mset[ds],isFuture=ds>td;
+    cells+='<div class="d'+(hasLog?' has':'')+(ds===td?' today':'')+(hasNote?' has-note':'')+(hasMark?' has-mark':'')+(isFuture?' future':'')+'" data-ckdate="'+ds+'" data-ckid="'+id+'"><span class="dd">'+d2+'</span><span class="dur">'+(hasLog?'✓':'')+'</span></div>';
   }
   var noteCount=logs.filter(function(l){return l.note}).length;
-  var tip='<div class="muted" style="margin-bottom:10px">共 '+totalCount+' 次打卡'+(noteCount?' · '+noteCount+' 条备注':'')+' · 点日期补卡 · 点已打卡日期写备注 · 双击取消</div>';
+  var tip='<div class="muted" style="margin-bottom:10px">共 '+totalCount+' 次打卡'+(noteCount?' · '+noteCount+' 条备注':'')+(marks.length?' · '+marks.length+' 个标注':'')+' · 点日期写备注 / 加标注 · 双击取消打卡</div>';
   return monthNav+tip+'<div class="cal">'+cells+'</div>';
+}
+function getCheckinMarks(checkinId){
+  return DB.checkinMarks.filter(function(m){return Number(m.checkinId)===Number(checkinId)});
+}
+function getMarkOnDate(checkinId,date){
+  return DB.checkinMarks.find(function(m){return Number(m.checkinId)===Number(checkinId)&&m.date===date});
+}
+function weekdayCN(dateStr){
+  var d=new Date(dateStr+'T00:00:00');
+  if(isNaN(d.getTime()))return '';
+  return '周'+'日一二三四五六'[d.getDay()];
+}
+function markGapText(dateStr){
+  var diff=daysBetween(dateStr,today());
+  if(diff==null)return '';
+  if(diff===0)return '就是今天';
+  if(diff>0)return '已过 '+diff+' 天';
+  return '还有 '+(-diff)+' 天';
+}
+function openCheckinDayModal(checkinId,date){
+  var log=DB.checkinLogs.find(function(l){return Number(l.checkinId)===Number(checkinId)&&l.date===date});
+  var mk=getMarkOnDate(checkinId,date);
+  var ck=DB.checkins.find(function(x){return Number(x.id)===Number(checkinId)});
+  var future=date>today();
+  var body='<div class="muted" style="margin-bottom:10px">'+esc(ck?ck.name:'')+' · '+esc(date)+' '+weekdayCN(date)+'</div>';
+  body+='<label class="fld">打卡备注'+(log?'（可留空）':'')+'</label>';
+  if(log){
+    body+='<textarea id="ck-day-note" placeholder="今天画了什么？感受如何？" style="min-height:90px">'+esc(log.note||'')+'</textarea>';
+  }else{
+    body+='<div class="muted" style="margin:-4px 0 12px">当天还没打卡'+(future?'（未来日期不能补卡）':'，可在下方补卡后再写备注。')+'</div>';
+  }
+  body+='<label class="fld">标注（标签）</label>';
+  body+='<input id="ck-day-mark" placeholder="如：第 100 天 / 开始坚持 / 小里程碑" value="'+esc(mk?mk.label||'':'')+'">';
+  body+='<div class="muted" style="margin:-6px 0 12px">标注后会显示距今天数，并计入本月标注天数；标注留空并保存即可清除。</div>';
+  body+='<div class="ck-day-ops" style="display:flex;gap:8px;flex-wrap:wrap">';
+  if(log){body+='<button class="btn o" id="ck-day-unck" style="flex:1;color:#c33">取消当天打卡</button>';}
+  else if(!future){body+='<button class="btn o" id="ck-day-check" style="flex:1">补卡这天</button>';}
+  if(mk){body+='<button class="btn o" id="ck-day-unmark" style="flex:1;color:#c33">清除标注</button>';}
+  body+='</div>';
+  openModal('当天记录',body,'<button class="btn o" data-close>关闭</button><button class="btn" id="ck-day-save">保存</button>');
+  document.getElementById('ck-day-save').onclick=function(){
+    var label=document.getElementById('ck-day-mark').value.trim();
+    var noteEl=document.getElementById('ck-day-note');
+    var ps=[];
+    if(log){
+      var nv=noteEl?noteEl.value.trim():'';
+      if((log.note||'')!==nv){log.note=nv||'';ps.push(idbPut('checkinLogs',log));}
+    }
+    if(label){
+      if(mk){if(mk.label!==label){mk.label=label;ps.push(idbPut('checkinMarks',mk));}}
+      else{var nm={id:uid(),checkinId:checkinId,date:date,label:label};DB.checkinMarks.push(nm);ps.push(idbPut('checkinMarks',nm));}
+    }else if(mk){
+      ps.push(idbDel('checkinMarks',mk.id));
+      DB.checkinMarks=DB.checkinMarks.filter(function(x){return x.id!==mk.id});
+    }
+    Promise.all(ps).then(function(){closeModal();toast('已保存');renderCheckins()});
+  };
+  var unck=document.getElementById('ck-day-unck');
+  if(unck)unck.onclick=function(){removeCheckinOnDate(checkinId,date);closeModal();};
+  var chk=document.getElementById('ck-day-check');
+  if(chk)chk.onclick=function(){addCheckinOnDate(checkinId,date);closeModal();};
+  var unmark=document.getElementById('ck-day-unmark');
+  if(unmark)unmark.onclick=function(){
+    idbDel('checkinMarks',mk.id).then(function(){
+      DB.checkinMarks=DB.checkinMarks.filter(function(x){return x.id!==mk.id});
+      closeModal();toast('标注已清除');renderCheckins();
+    });
+  };
 }
 function openCheckinNoteModal(checkinId,date){
   var log=DB.checkinLogs.find(function(l){return Number(l.checkinId)===Number(checkinId)&&l.date===date});
@@ -1481,7 +1569,7 @@ function removeCheckinOnDate(checkinId,date){
 }
 function doCheckin(id){
   var t=today();
-  if(DB.checkinLogs.find(function(l){return Number(l.checkinId)===Number(id)&&l.date===t})){openCheckinNoteModal(id,t);return}
+  if(DB.checkinLogs.find(function(l){return Number(l.checkinId)===Number(id)&&l.date===t})){openCheckinDayModal(id,t);return}
   var log={id:uid(),checkinId:id,date:t,note:''};DB.checkinLogs.push(log);
   idbPut('checkinLogs',log).then(function(){toast('打卡成功，再点一次可写备注');renderCheckins()});
 }
@@ -1717,9 +1805,25 @@ function renderCheckins(){
           var streak=streakCount(logs);
           var monthPrefix=td.slice(0,7);
           var monthCount=logs.filter(function(ds){return ds.slice(0,7)===monthPrefix}).length;
+          var allMarks=getCheckinMarks(c.id);
+          var monthMarkCount=allMarks.filter(function(mk){return mk.date.slice(0,7)===monthPrefix}).length;
+          var sortedMarks=allMarks.slice().sort(function(a,b){return a.date<b.date?-1:(a.date>b.date?1:0)});
+          var latestMark=sortedMarks.length?sortedMarks[sortedMarks.length-1]:null;
+          var lastText=lastCheckinText(logs);
           h+='<div class="ck-detail">';
           h+='<button class="btn'+(dt?' punched':'')+'" data-do="'+c.id+'">'+(dt?'已打卡 · 写备注':'打卡')+'</button>';
-          h+='<div class="ck-stats stats3"><div class="ck-stat"><div class="num" style="font-size:16px">'+esc(lastCheckinText(logs))+'</div><div class="lbl">上次打卡</div></div><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div><div class="ck-stat"><div class="num">'+monthCount+'<small>次</small></div><div class="lbl">本月打卡</div></div></div>';
+          h+='<div class="ck-status-line">';
+          h+='<span class="ck-badge '+(dt?'done':'undone')+'">'+(dt?'✓ 今日已打卡':'今日未打卡')+'</span>';
+          h+='<span class="ck-last">上次打卡：'+(lastText==='还未打卡'?'还未打卡':'<b>'+esc(lastText)+'</b>')+'</span>';
+          h+='</div>';
+          h+='<div class="ck-stats stats3"><div class="ck-stat"><div class="num">'+streak+'<small>天</small></div><div class="lbl">连续打卡</div></div><div class="ck-stat"><div class="num">'+monthCount+'<small>次</small></div><div class="lbl">本月打卡</div></div><div class="ck-stat"><div class="num">'+monthMarkCount+'<small>天</small></div><div class="lbl">本月标注</div></div></div>';
+          if(latestMark){
+            var mkDate=latestMark.date;
+            var mkMD=Number(mkDate.slice(5,7))+'月'+Number(mkDate.slice(8,10))+'日';
+            h+='<div class="mark-strip"><span class="mk-flag">★</span><div class="mk-body"><div class="mk-label">'+esc(latestMark.label||'未命名标注')+'</div><div class="mk-meta">'+mkMD+' '+weekdayCN(mkDate)+' · '+markGapText(mkDate)+'</div></div></div>';
+          }else{
+            h+='<div class="mark-strip"><span class="mk-flag">★</span><div class="mk-body"><div class="mk-empty">还没有标注，点日历上的某一天即可标记里程碑</div></div></div>';
+          }
           h+='<div class="ck-ops"><button class="btn sm o" data-ckedit="'+c.id+'">修改</button><button class="btn sm o" data-ckdel="'+c.id+'" style="color:#c33">删除</button></div>';
           h+=checkinCalendarHTML(c.id);
           h+='<div class="ck-move-row"><span class="sort-btns">'+upBtn+downBtn+'</span></div>';
@@ -1746,8 +1850,7 @@ function renderCheckins(){
   view.querySelectorAll('[data-ckdate]').forEach(function(el){
     var ckId=Number(el.dataset.ckid),date=el.dataset.ckdate;
     bindTapAndDoubleTap(el,function(){
-      var has=DB.checkinLogs.some(function(l){return Number(l.checkinId)===ckId&&l.date===date});
-      if(has)openCheckinNoteModal(ckId,date);else addCheckinOnDate(ckId,date);
+      openCheckinDayModal(ckId,date);
     },function(){removeCheckinOnDate(ckId,date)});
   });
   view.querySelectorAll('[data-ckedit]').forEach(function(b){b.onclick=function(){editCheckinModal(Number(b.dataset.ckedit))}});
@@ -1755,11 +1858,14 @@ function renderCheckins(){
     if(!confirm('删除这个打卡项及其所有记录？'))return;
     var id=Number(b.dataset.ckdel);
     var logs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)===id});
+    var marks=DB.checkinMarks.filter(function(m){return Number(m.checkinId)===id});
     var ps=logs.map(function(l){return idbDel('checkinLogs',l.id)});
+    marks.forEach(function(mk){ps.push(idbDel('checkinMarks',mk.id))});
     ps.push(idbDel('checkins',id));
     Promise.all(ps).then(function(){
       DB.checkins=DB.checkins.filter(function(x){return Number(x.id)!==id});
       DB.checkinLogs=DB.checkinLogs.filter(function(l){return Number(l.checkinId)!==id});
+      DB.checkinMarks=DB.checkinMarks.filter(function(m){return Number(m.checkinId)!==id});
       if(Number(state.ckSelectedId)===id)state.ckSelectedId=null;
       toast('已删除');renderCheckins();
     });
@@ -2503,7 +2609,7 @@ function renderSettings(){
   h+='<button class="btn o" id="expBtn">一键导出所有数据</button><button class="btn o" id="impBtn">一键导入数据</button>';
   var totalImgs=0;DB.works.forEach(function(w){totalImgs+=workImgCount(w)});
   h+='<div class="card"><h3>存储</h3><div class="muted">作品 '+DB.works.length+' 个 · 图片 '+totalImgs+' 张<br>使用 '+(idb?'IndexedDB':'内存（本次会话有效，退出后丢失）')+'<br>新图压缩：长边≤'+IMG_MAX_SIDE+'px，JPEG质量 '+Math.round(IMG_QUALITY*100)+'%</div></div>';
-  h+='<div class="card"><h3>说明</h3><div class="muted">所有图片均可点开查看大图，支持双指缩放、双击放大、拖拽、滚轮缩放。评分支持半颗星（点星星左半边 = 半颗，右半边 = 整颗）；统计中半颗会归入相邻的整颗（如 1.5 星归入 1 星）。计划分两种：按时间（作品按时间轴顺延，可跨节点）和按张数（每个作品计1张，按加入顺序分配，展示作品的最新进度图）。一个作品可以同时加入多个计划。计划完成后自动归档。每个计划（含已归档）详情页都有热力图：按时间计划显示每天画了多久，按张数计划显示每天画了几个作品，可切换月份；热力图颜色固定为深蓝灰，点热力图上的某一天可直接查看当天的图片。计划卡片与详情页会标注首张图、末张图的时间（24小时制）以及总共花费的天数。作品卡片与详情页会显示添加作品时的具体时间（24小时制精确到分）。添加作品时，一次上传的多张图片会分组显示，但仍可一起翻阅。月统计按自然周（周一至周日）划分，一个月覆盖到的自然周都会展示；跨月的周在前一个月和后一个月的图表中，都会计入本周落在该月的天数。统计页的图片日历可点击标题选择年月日，点“今”一键回到本月。每日时长图表点击日期会显示垂直虚线与下方放大的具体时长。分类汇总默认显示当日，可按全部 / 年 / 月 / 周 / 日切换，并显示所选时段合计与每个分类的作品数；点击分类行会弹出该时段内该分类涉及的作品列表，点击作品进入作品详情（不是查看进度图）。星级分布比例中每个作品只取最新一张进度图统计；点击某一星级行会弹出该星级的作品列表（缩略图 3:4），点击作品进入作品详情，返回时回到统计页面并自动重新打开该星级列表。主线页分为「打卡」「计划」两个子页：打卡项以名称竖排列表展示，点开名称才展开当月情况，卡片会显示上次打卡距今天数与当前连续打卡天数；打卡项和计划项都可用 ▲ ▼ 按钮调整前后顺序，排序自动保存。评分只能在编辑作品弹窗里修改，画集列表、心情列表、作品详情、搜索结果等普通查看位置均为只读；作品详情页内会列出该作品的评分记录（旧星级 → 新星级及时间）。</div></div>';
+  h+='<div class="card"><h3>说明</h3><div class="muted">所有图片均可点开查看大图，支持双指缩放、双击放大、拖拽、滚轮缩放。评分支持半颗星（点星星左半边 = 半颗，右半边 = 整颗）；统计中半颗会归入相邻的整颗（如 1.5 星归入 1 星）。计划分两种：按时间（作品按时间轴顺延，可跨节点）和按张数（每个作品计1张，按加入顺序分配，展示作品的最新进度图）。一个作品可以同时加入多个计划。计划完成后自动归档。每个计划（含已归档）详情页都有热力图：按时间计划显示每天画了多久，按张数计划显示每天画了几个作品，可切换月份；热力图颜色固定为深蓝灰，点热力图上的某一天可直接查看当天的图片。计划卡片与详情页会标注首张图、末张图的时间（24小时制）以及总共花费的天数。作品卡片与详情页会显示添加作品时的具体时间（24小时制精确到分）。添加作品时，一次上传的多张图片会分组显示，但仍可一起翻阅。月统计按自然周（周一至周日）划分，一个月覆盖到的自然周都会展示；跨月的周在前一个月和后一个月的图表中，都会计入本周落在该月的天数。统计页的图片日历可点击标题选择年月日，点“今”一键回到本月。每日时长图表点击日期会显示垂直虚线与下方放大的具体时长。分类汇总默认显示当日，可按全部 / 年 / 月 / 周 / 日切换，并显示所选时段合计与每个分类的作品数；点击分类行会弹出该时段内该分类涉及的作品列表，点击作品进入作品详情（不是查看进度图）。星级分布比例中每个作品只取最新一张进度图统计；点击某一星级行会弹出该星级的作品列表（缩略图 3:4），点击作品进入作品详情，返回时回到统计页面并自动重新打开该星级列表。主线页分为「打卡」「计划」两个子页：打卡项以名称竖排列表展示，点开名称才展开当月情况，顶部同一行显示今日打卡状态与上次打卡距今天数，并统计连续打卡、本月打卡与本月标注；点日历上任意一天可写备注或加标注（里程碑），标注会显示距标注日已过 / 还有多少天；打卡项和计划项都可用 ▲ ▼ 按钮调整前后顺序，排序自动保存。评分只能在编辑作品弹窗里修改，画集列表、心情列表、作品详情、搜索结果等普通查看位置均为只读；作品详情页内会列出该作品的评分记录（旧星级 → 新星级及时间）。</div></div>';
   view.innerHTML=h;
   document.getElementById('addCat').onclick=addCategoryModal;
   document.getElementById('compressBtn').onclick=compressAllStoredImages;
@@ -2523,7 +2629,7 @@ function renderSettings(){
 }
 
 function exportAll(){
-  var pack={version:1,exportedAt:new Date().toISOString(),categories:DB.categories,works:DB.works,checkins:DB.checkins,checkinLogs:DB.checkinLogs,plans:DB.plans,starHistory:DB.starHistory,todayBgImg:todayBgImg};
+  var pack={version:1,exportedAt:new Date().toISOString(),categories:DB.categories,works:DB.works,checkins:DB.checkins,checkinLogs:DB.checkinLogs,checkinMarks:DB.checkinMarks,plans:DB.plans,starHistory:DB.starHistory,todayBgImg:todayBgImg};
   var json=JSON.stringify(pack),fileName='draw-backup-'+today()+'.json',file=null;
   try{file=new File([json],fileName,{type:'application/json'})}catch(e){}
   if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -2548,15 +2654,16 @@ function importAll(){
     rd.onload=function(){
       try{
         var pack=JSON.parse(rd.result);
-        var stores=['categories','works','checkins','checkinLogs','plans','settings','starHistory'];
+        var stores=['categories','works','checkins','checkinLogs','checkinMarks','plans','settings','starHistory'];
         Promise.all(stores.map(function(s){return idbClear(s)})).then(function(){
-          DB.categories=pack.categories||[];DB.works=pack.works||[];DB.checkins=pack.checkins||[];DB.checkinLogs=pack.checkinLogs||[];DB.plans=pack.plans||[];DB.starHistory=pack.starHistory||[];
+          DB.categories=pack.categories||[];DB.works=pack.works||[];DB.checkins=pack.checkins||[];DB.checkinLogs=pack.checkinLogs||[];DB.checkinMarks=pack.checkinMarks||[];DB.plans=pack.plans||[];DB.starHistory=pack.starHistory||[];
           todayBgImg=pack.todayBgImg||null;
           var ps=[];
           DB.categories.forEach(function(c){ps.push(idbPut('categories',c))});
           DB.works.forEach(function(w){ps.push(idbPut('works',w))});
           DB.checkins.forEach(function(c){ps.push(idbPut('checkins',c))});
           DB.checkinLogs.forEach(function(c){ps.push(idbPut('checkinLogs',c))});
+          DB.checkinMarks.forEach(function(c){ps.push(idbPut('checkinMarks',c))});
           DB.plans.forEach(function(c){ps.push(idbPut('plans',c))});
           DB.starHistory.forEach(function(c){ps.push(idbPut('starHistory',c))});
           if(todayBgImg)ps.push(idbPut('settings',{id:'todayBg',img:todayBgImg}));
@@ -2616,10 +2723,10 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
       });
     }
     hideBootError();
-    return Promise.all([idbAll('works'),idbAll('checkins'),idbAll('checkinLogs'),idbAll('plans'),idbAll('settings'),idbAll('starHistory')]);
+    return Promise.all([idbAll('works'),idbAll('checkins'),idbAll('checkinLogs'),idbAll('checkinMarks'),idbAll('plans'),idbAll('settings'),idbAll('starHistory')]);
   }).then(function(r){
-    DB.works=r[0]||[];DB.checkins=r[1]||[];DB.checkinLogs=r[2]||[];DB.plans=r[3]||[];DB.starHistory=r[5]||[];
-    var st=(r[4]||[]).filter(function(x){return x.id==='todayBg'})[0];
+    DB.works=r[0]||[];DB.checkins=r[1]||[];DB.checkinLogs=r[2]||[];DB.checkinMarks=r[3]||[];DB.plans=r[4]||[];DB.starHistory=r[6]||[];
+    var st=(r[5]||[]).filter(function(x){return x.id==='todayBg'})[0];
     todayBgImg=st?st.img:null;
     hideBootError();
     cacheCatNames();
@@ -2627,7 +2734,7 @@ function hideBootError(){var box=document.getElementById('bootErr');if(box)box.s
     setTimeout(function(){try{checkAndArchivePlans()}catch(e){}},200);
   }).catch(function(e){
     console.warn('IDB 初始化失败，切换内存模式：',e);
-    idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
+    idb=null;DB.categories=[];DB.works=[];DB.checkins=[];DB.checkinLogs=[];DB.checkinMarks=[];DB.plans=[];DB.starHistory=[];todayBgImg=null;
     ['练习','创作','速写','长期作品'].forEach(function(n){DB.categories.push({id:uid(),name:n})});
     hideBootError();
     finishRender();
