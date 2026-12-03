@@ -1151,8 +1151,9 @@ function categoryTrendPts(stages,range,off){
     var dowL=(lastDay.getDay()+6)%7,weSun=new Date(lastDay);weSun.setDate(lastDay.getDate()+(6-dowL));
     var weeks=[],wcur=new Date(wsMon);
     while(wcur<=weSun){var wsun=new Date(wcur);wsun.setDate(wcur.getDate()+6);weeks.push({mon:new Date(wcur),sun:wsun});wcur.setDate(wcur.getDate()+7)}
-    weeks.forEach(function(wk){var min=0,wd=new Date(wk.mon);while(wd<=wk.sun){min+=dayMap[fmtDate(wd)]||0;wd.setDate(wd.getDate()+1)}
-      var md=function(dt){return (dt.getMonth()+1)+'/'+dt.getDate()};pts.push({l:md(wk.mon)+'-'+md(wk.sun),v:min});total+=min});
+    var mStart=fmtDate(firstDay),mEnd=fmtDate(lastDay);
+    weeks.forEach(function(wk){var min=0,wd=new Date(wk.mon);while(wd<=wk.sun){var ds=fmtDate(wd);if(ds>=mStart&&ds<=mEnd)min+=dayMap[ds]||0;wd.setDate(wd.getDate()+1)}
+      var md=function(dt){return (dt.getMonth()+1)+'/'+dt.getDate()};pts.push({l:md(wk.mon)+'-'+md(wk.sun),s:md(wk.mon),v:min});total+=min});
     periodLabel=yy+'年'+(mm2+1)+'月';
   }else if(range==='year'){
     var yy2=y-off;
@@ -2874,17 +2875,18 @@ function renderStats(){
       weeks.push({mon:new Date(wcur),sun:wsun});
       wcur.setDate(wcur.getDate()+7);
     }
+    var monthStart=fmtDate(firstDay),monthEnd=fmtDate(lastDay);
     var todayD=new Date();
     weeks.forEach(function(wk){
       var min=0,wd=new Date(wk.mon);
       while(wd<=wk.sun){
         var ds=fmtDate(wd);
-        min+=dayMap[ds]||0;
+        if(ds>=monthStart&&ds<=monthEnd)min+=dayMap[ds]||0;
         wd.setDate(wd.getDate()+1);
       }
       var md=function(dt){return (dt.getMonth()+1)+'/'+dt.getDate()};
       var label=md(wk.mon)+'-'+md(wk.sun);
-      pts.push({l:label,v:min});
+      pts.push({l:label,s:md(wk.mon),v:min});
       total+=min;
     });
     periodLabel=yy+'年'+(mm2+1)+'月';
@@ -3201,23 +3203,46 @@ function showDayImages(ds,category){
 var lastChartPts=[];
 function lineChart(pts){
   lastChartPts=pts||[];
-  var W=340,H=130,PL=32,PR=12,PT=14,PB=24,n=pts.length;
+  var n=pts.length;
   if(!n)return '';
+  var monthly=n===12;
+  var W=340,H=130,PL=28,PR=26,PT=14,PB=24;
+  if(monthly){H=176;PL=26;PR=22;PT=18;PB=30}
   var max=Math.max(1,Math.max.apply(null,pts.map(function(p){return p.v})));
-  var nm=Math.ceil(max/60)*60||60,sx=n>1?(W-PL-PR)/(n-1):0;
+  var nm;
+  if(monthly){
+    var steps=[10,15,20,30,45,60,90,120,180,240,300,480,600,900,1200,1800,2400];
+    nm=steps[steps.length-1];
+    for(var si=0;si<steps.length;si++){if(max<=steps[si]){nm=steps[si];break}}
+    if(max>steps[steps.length-1])nm=Math.ceil(max/600)*600;
+  }else{
+    nm=Math.ceil(max/60)*60||60;
+  }
+  var sx=n>1?(W-PL-PR)/(n-1):0;
   var ps=pts.map(function(p,i){
     var x=PL+i*sx,y=H-PB-(p.v/nm)*(H-PT-PB);
-    p._x=x;p._y=y;
-    return{x:x,y:y,v:p.v,l:p.l};
+    p._x=x;p._y=y;p._base=H-PB;
+    return{x:x,y:y,v:p.v,l:p.l,s:p.s};
   });
   var line=ps.map(function(p,i){return(i?'L':'M')+p.x.toFixed(1)+' '+p.y.toFixed(1)}).join(' ');
   var area=line+' L '+ps[n-1].x.toFixed(1)+' '+(H-PB)+' L '+ps[0].x.toFixed(1)+' '+(H-PB)+' Z',grid='';
-  for(var g=0;g<=2;g++){
-    var gy=PT+(H-PT-PB)*g/2,valMin=nm*(1-g/2),val=(valMin/60).toFixed(valMin%60===0?0:1)+'h';
+  var divs=monthly?4:2;
+  for(var g=0;g<=divs;g++){
+    var gy=PT+(H-PT-PB)*g/divs,valMin=nm*(1-g/divs),val=(valMin/60).toFixed(valMin%60===0?0:1)+'h';
     grid+='<line x1="'+PL+'" y1="'+gy+'" x2="'+(W-PR)+'" y2="'+gy+'" stroke="#d0d0d8"/><text x="'+(PL-6)+'" y="'+(gy+3)+'" font-size="9" fill="#a0a0a8" text-anchor="end">'+val+'</text>';
   }
   var dots=ps.map(function(p){return'<circle cx="'+p.x.toFixed(1)+'" cy="'+p.y.toFixed(1)+'" r="3" fill="#fff" stroke="#1a1a1a" stroke-width="2"/>'}).join('');
-  var lbs=ps.map(function(p,i){if(n>12&&i%2!==0)return'';return'<text x="'+p.x+'" y="'+(H-9)+'" font-size="9" fill="#999" text-anchor="middle">'+p.l+'</text>'}).join('');
+  function labelW(t,fs){var w=0;String(t).split('').forEach(function(c){w+=/[^\x00-\xff]/.test(c)?fs:fs*0.56});return w}
+  var lbs=ps.map(function(p,i){
+    if(n>12&&i%2!==0)return'';
+    var fs=monthly?10:9,lab=p.s||p.l,anchor='middle',ax=p.x;
+    var half=labelW(lab,fs)/2;
+    if(i===0){anchor='start';ax=PL-4}
+    else if(i===n-1){anchor='end';ax=W-PR+4}
+    else if(ax-half<PL){anchor='start';ax=PL-4}
+    else if(ax+half>W-PR){anchor='end';ax=W-PR+4}
+    return'<text x="'+ax.toFixed(1)+'" y="'+(H-10)+'" font-size="'+fs+'" fill="#999" text-anchor="'+anchor+'">'+lab+'</text>';
+  }).join('');
   var hits=ps.map(function(p,i){
     var hw=n>1?sx/2:(W-PL-PR)/2;
     var x0=Math.max(PL,p.x-hw),x1=Math.min(W-PR,p.x+hw);
@@ -3255,7 +3280,7 @@ function bindChartTip(){
       vl.setAttribute('x1',p._x.toFixed(1));
       vl.setAttribute('x2',p._x.toFixed(1));
       vl.setAttribute('y1',p._y.toFixed(1));
-      vl.setAttribute('y2',(130-24).toFixed(1));
+      vl.setAttribute('y2',(p._base||(130-24)).toFixed(1));
       vl.setAttribute('opacity','1');
     }
     if(sd){
