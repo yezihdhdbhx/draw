@@ -2050,33 +2050,58 @@ function openPickWorkImagesModal(checkinId,date){
 }
 function checkinGalleryBlockHTML(c){
   var works=getCheckinWorks(c.id);
-  var imgs=getCheckinImages(c.id);
   var mode=state.ckGalleryMode||'week';
+  /* 该打卡下所有绑定作品已有的图片 URL（用于区分纯上传快照） */
+  var boundImgSet={};
+  works.forEach(function(w){(w.stages||[]).forEach(function(s){(s.images||[]).forEach(function(im){boundImgSet[im]=1})})});
+  /* 每个作品取当前最新一张图 */
+  var workItems=works.map(function(w){
+    var li=workLatestImage(w);
+    var img=(li&&li.img)||workCover(w);
+    return {w:w,img:img,ds:workDateStr(w)};
+  }).filter(function(x){return x.img});
+  /* 日志快照里不属于任何绑定作品的纯上传图，保留在末尾 */
+  var allImgs=getCheckinImages(c.id);
+  var extra=[];
+  allImgs.forEach(function(it,idx){if(!boundImgSet[it.img])extra.push({img:it.img,date:it.date,idx:idx})});
+
   var groups={},order=[];
-  imgs.forEach(function(it,idx){
-    var key=mode==='month'?it.date.slice(0,7):(mode==='week'?weekStartOf(it.date):it.date);
+  workItems.forEach(function(it){
+    var ds=it.ds;
+    var key=mode==='month'?ds.slice(0,7):(mode==='week'?weekStartOf(ds):ds);
     if(!groups[key]){groups[key]=[];order.push(key)}
-    groups[key].push({img:it.img,date:it.date,idx:idx});
+    groups[key].push(it);
   });
   order.sort(function(a,b){return a<b?1:-1});
-  var h='<div class="ck-gallery-head"><span class="gh-title">进展图库<span class="gh-count">'+works.length+' 作品 · '+imgs.length+' 张</span></span>';
+
+  var totalImgs=workItems.length+extra.length;
+  var h='<div class="ck-gallery-head"><span class="gh-title">进展图库<span class="gh-count">'+works.length+' 作品 · '+totalImgs+' 张</span></span>';
   h+='<span class="ck-gallery-btns"><button class="btn sm o" type="button" data-ckupload="'+c.id+'">上传</button><button class="btn sm o" type="button" data-ckpick="'+c.id+'">选作品图</button></span></div>';
   h+='<div class="ck-mode-seg">';
   [['day','日'],['week','周'],['month','月']].forEach(function(m){
     h+='<button type="button" data-ckmode="'+m[0]+'"'+(mode===m[0]?' class="on"':'')+'>'+m[1]+'</button>';
   });
   h+='</div>';
-  if(!imgs.length){h+='<div class="ck-gallery-empty">暂无打卡图片，上传图片或从作品集选择作品</div>'}
+  if(!totalImgs){h+='<div class="ck-gallery-empty">暂无打卡图片，上传图片或从作品集选择作品</div>'}
   else{
     order.forEach(function(key){
       h+='<div class="ck-group"><div class="ck-group-title">'+esc(groupLabel(mode,key))+'</div><div class="ck-group-grid">';
       groups[key].forEach(function(it){
+        h+='<div class="ck-gcell" data-ckwork="'+it.w.id+'">'
+          +'<img src="'+it.img+'" loading="lazy">'
+          +'</div>';
+      });
+      h+='</div></div>';
+    });
+    if(extra.length){
+      h+='<div class="ck-group"><div class="ck-group-title">其他上传图</div><div class="ck-group-grid">';
+      extra.forEach(function(it){
         h+='<div class="ck-gcell">'
           +'<img src="'+it.img+'" loading="lazy" data-ckimg="'+c.id+'" data-imgidx="'+it.idx+'" data-date="'+it.date+'">'
           +'</div>';
       });
       h+='</div></div>';
-    });
+    }
   }
   return h;
 }
